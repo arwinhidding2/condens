@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F4F6F8">
+<title>Condens – skate space condensation forecast</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="app">
+
+  <!-- 1 · Forecast -->
+  <section id="view-forecast" class="view" aria-label="Forecast">
+    <header class="top">
+      <div>
+        <h1 id="siteName">Skate space</h1>
+        <div class="sub" id="updated">Loading forecast…</div>
+      </div>
+      <button class="iconbtn" id="refresh" aria-label="Refresh forecast">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7"></path><path d="M21 4v5h-5"></path></svg>
+      </button>
+    </header>
+    <div class="card chart">
+      <div class="daynav">
+        <button type="button" class="daystep" id="dayPrev" aria-label="Previous day">‹</button>
+        <div class="daychips" id="daychips" role="group" aria-label="Day"></div>
+        <button type="button" class="daystep" id="dayNext" aria-label="Next day">›</button>
+      </div>
+      <div id="chart" title="Drag to choose the time"></div>
+      <label for="slider" class="readout" id="readout"></label>
+      <div class="drying" id="drying"></div>
+      <input id="slider" type="range" min="0" max="143" step="1" value="42">
+    </div>
+    <header class="top"><div><h2 class="h2">Days</h2><div class="sub" id="fcSource"></div></div></header>
+    <div class="legendrow">
+      <span><i class="dot" style="background:#7F1D1D"></i>Drip</span>
+      <span><i class="dot" style="background:#EF4444"></i>Wet, no drip</span>
+      <span><i class="dot" style="background:#CBD5E1"></i>Dry</span>
+    </div>
+    <div class="daylist" id="daylist"></div>
+    <p class="note">Bars run 00:00 → 24:00 local time. Tap a day to show it in the charts.</p>
+    <div class="spacer"></div>
+  </section>
+
+  <!-- 2 · Viewer (3D) -->
+  <section id="view-viewer" class="view" aria-label="3D view">
+    <header class="top"><div><h1>3D view</h1><div class="sub" id="readout3d"></div></div></header>
+    <div class="viewport">
+      <canvas id="three" aria-label="3D view of the skate space, cut open"></canvas>
+      <div class="legend" id="layerLabel"></div>
+      <div class="chips viewchips" role="group" aria-label="Layer" id="modes"></div>
+      <button type="button" class="todaybtn" id="goToday" aria-label="Show today, now">Today</button>
+      <div class="hint" id="viewHint">Drag to rotate · scroll or pinch to zoom</div>
+      <div class="viewmsg" id="viewMsg">Loading the 3D model…</div>
+    </div>
+    <div class="card mini">
+      <div class="minidate">
+        <button type="button" class="daystep" id="dayPrev3d" aria-label="Previous day">‹</button>
+        <b id="day3d"></b>
+        <button type="button" class="daystep" id="dayNext3d" aria-label="Next day">›</button>
+      </div>
+      <div id="chart3d" title="Drag to choose the time"></div>
+    </div>
+    <div class="spacer"></div>
+  </section>
+
+  <!-- 4 · Model -->
+  <section id="view-model" class="view" aria-label="Model">
+    <header class="top"><div><h1>Model</h1><div class="sub">Geometry, materials and calibration</div></div></header>
+
+    <div class="card">
+      <span class="cardtitle">3D model</span>
+      <div class="partrow" style="padding:8px 0 0 0">
+        <span id="glbName">No model loaded</span>
+        <label class="secondary" style="display:inline-flex;align-items:center;cursor:pointer">
+          Load .glb<input id="glbInput" type="file" accept=".glb,.gltf,model/gltf-binary" hidden>
+        </label>
+      </div>
+      <div id="parts" class="list" style="margin:8px 0 0 0" aria-label="Parts"></div>
+      <button class="secondary" id="useAreas" style="margin-top:8px;width:100%" hidden>Use areas from 3D model</button>
+    </div>
+
+    <div class="card" id="geomCard"><span class="cardtitle">Geometry</span><div id="geomFields"></div></div>
+    <div class="card" id="matCard"><span class="cardtitle">Materials</span><div id="matFields"></div></div>
+    <div class="card" id="calCard"><span class="cardtitle">Calibration</span><div id="calFields"></div></div>
+
+    <div class="card">
+      <span class="cardtitle">Location</span>
+      <div class="split">
+        <div class="field"><label for="lat">Latitude</label><input id="lat" type="number" step="0.01"></div>
+        <div class="field"><label for="lon">Longitude</label><input id="lon" type="number" step="0.01"></div>
+      </div>
+      <button class="secondary" id="reset" style="margin-top:12px;width:100%">Reset all settings</button>
+    </div>
+    <p class="note">Weather: Open-Meteo (KNMI / ECMWF / DWD best match). Model: see 02_model_specification.md.</p>
+  </section>
+
+  <!-- 6 · How it works -->
+  <section id="view-about" class="view about" aria-label="How it works">
+    <header class="top"><div><h1>How it works</h1><div class="sub">What the forecast is based on, and what it leaves out</div></div></header>
+
+    <div class="card">
+      <span class="cardtitle">What it predicts</span>
+      <p><b>Whether it drips from the roof and beams, and when.</b> The red graph is the predicted dripping in grams per hour (one drop ≈ 0.05 g). The dashed lines are reference levels: <i>Low</i> ≈ a couple of drops a minute, <i>Medium</i> ≈ a steady few, <i>High</i> ≈ heavy, as on 22 Nov. In the 3D view the roof and steel colour with the water on them, red spots show where drops land, and the ramp turns blue while it is wet.</p>
+    </div>
+
+    <div class="card">
+      <span class="cardtitle">The calculation, step by step</span>
+      <ol>
+        <li><b>Weather in.</b> Every hour: air temperature, dew point (humidity), wind, cloud cover, sunshine, rain, air pressure and visibility (fog).</li>
+        <li><b>Surface temperatures.</b> Every 10 seconds the model works out the temperature of the roof sheet, the steel, the ramp, the floor, the brick wall, the containers and the air inside, from the heat each one gains and loses. On a clear night the roof loses heat to the cold sky and becomes colder than the air.</li>
+        <li><b>Condensation.</b> When a surface is colder than the dew point of the air inside, water condenses on it. The colder and the more humid, the faster.</li>
+        <li><b>Run-off.</b> The roof slopes 13°, so drops slide down the underside of the sheet to the next purlin. They gather on the lower edge of the beams; lower rows also catch what slips past the rows above, so they start first.</li>
+        <li><b>Dripping.</b> When the beam edges cannot hold more water, it drips. Below 0 °C the water freezes (rime) and only drips once it thaws, often all at once late in the morning.</li>
+        <li><b>Drying.</b> When surfaces warm above the dew point (sun, warmer air), the water evaporates and the dripping stops.</li>
+      </ol>
+    </div>
+
+    <div class="card">
+      <span class="cardtitle">Weather data</span>
+      <ul>
+        <li><b>Past days: measured</b> at KNMI station 344, Rotterdam The Hague Airport, about 11 km from the skate space. KNMI publishes it about 1½ days later.</li>
+        <li><b>Coming days: forecast</b> from Open-Meteo (mainly KNMI's HARMONIE model, about 2 km grid) for Oostdijk 29.</li>
+        <li>The header on the Days screen shows up to when the weather is measured.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <span class="cardtitle">Taken into account</span>
+      <ul>
+        <li>Cooling of the roof to the night sky, clear or cloudy (Berdahl &amp; Martin 1984). The roof and front are twin-wall sheets: the outer skin cools, the air gap insulates the inner skin, and outside air moving through the channels reduces that insulation.</li>
+        <li>Wind on the outside of the sheets (Palyvos 2008) and air coming in through the gaps (about 3 air changes per hour).</li>
+        <li>Humidity inside, from the outside air, condensation, evaporation and (optionally) a wet floor after rain.</li>
+        <li>The building from your 3D model: 4.2 × 6.6 m between the two containers, twin-wall polycarbonate gable roof at 13° (two 1 mm skins with a 5 mm air gap), 150 m of 40 mm steel tube, 9 purlins carrying the sheet.</li>
+        <li>How heavy each part is, so how fast it heats up and cools down: the sheet, the steel tubes, the ramp (18 mm tempered hardboard), the floor and ground, the brick wall (with an unheated space behind it) and the containers.</li>
+        <li>The purlins touching the cold sheet, and the rust on the steel (dark, holds more water).</li>
+        <li>Fog: droplets blowing in with the air (Kunkel 1984), and saturated air.</li>
+        <li>Freezing and thawing: rime on the sheet and beams that melts off when it warms up.</li>
+        <li>The sun's position every moment, and the shade of the 10 m brick wall on the south side (it runs 20 m past the space on both sides) and of the containers on the east and west. In winter the wall shades the whole roof and floor from direct sun; only light from the sky gets in.</li>
+        <li>Water left on the sheet as a film before it slides (Pieters &amp; Deltour 1999, Gbiorczyk 2004).</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <span class="cardtitle">Not taken into account</span>
+      <ul>
+        <li>People: their warmth and breath (the dripping starts before anyone arrives).</li>
+        <li>Heating, doors opening, sweeping or drying the ramp.</li>
+        <li>Roof leaks. They were sealed on 13 September; wet days before then may have been leaks.</li>
+        <li>The exact weather at the site. The river makes it more humid and foggy than at the airport station 11 km away; local fog and clear patches can differ.</li>
+        <li>Detailed air movement inside, and exactly where drops fall (joints and bolts).</li>
+        <li>Rust soaking up moisture before the dew point is reached.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <span class="cardtitle">How good is it?</span>
+      <p>Tested on your logged moments: <b>8 of 10 right on measured weather, 9 of 10 on forecast weather</b>. All seven dry afternoons and evenings come out dry; 22 Nov (heavy dripping in freezing fog) and 20 Jan (dripping in fog at 19:40) come out dripping on forecast weather.</p>
+      <p>Still uncertain: the model may predict too many drips in the early morning, because there are no early-morning checks yet. 15 Nov ("super wet") is not explained. <b>Logging both dripping and dry moments on the Log screen, especially before 10:00, makes it better.</b></p>
+    </div>
+
+    <div class="card">
+      <span class="cardtitle">Sources</span>
+      <p class="refs">Berdahl &amp; Martin 1984 (sky radiation) · Palyvos 2008, Bot 1983 (wind on surfaces) · Pieters et al. 1994, Pieters &amp; Deltour 1999 (condensation on greenhouse covers) · Gbiorczyk et al. 2004 (drops on sloped sheets) · Jacobs et al. 2008, Beysens 2016 (Dutch dew measurements, used to check the model) · Kunkel 1984 (fog water) · Erbs et al. 1982 (direct and diffuse sunlight) · KNMI and Open-Meteo (weather).</p>
+    </div>
+    <div class="spacer"></div>
+  </section>
+
+  <!-- 5 · Log -->
+  <section id="view-log" class="view" aria-label="Log">
+    <header class="top"><div><h1>Log</h1></div></header>
+    <div class="card">
+      <div class="seg" role="radiogroup" aria-label="Dripping">
+        <button type="button" role="radio" aria-checked="false" data-drip="yes">Dripping</button>
+        <button type="button" role="radio" aria-checked="false" data-drip="no">Not dripping</button>
+      </div>
+      <div class="field">
+        <div class="row"><label for="obsWet">Ramp wetness</label><b id="obsWetVal">0</b></div>
+        <input id="obsWet" type="range" min="0" max="10" step="1" value="0">
+        <div class="scale"><span>0 dry</span><span>10 puddles</span></div>
+      </div>
+      <div class="field"><textarea id="obsNote" rows="2" aria-label="Notes" placeholder="Notes"></textarea></div>
+      <button class="primary" id="obsSave">Save</button>
+      <div class="timerow">
+        <span id="obsTimeText">Time: now</span>
+        <button type="button" class="linkbtn" id="obsTimeEdit">Change</button>
+        <input id="obsTime" type="datetime-local" hidden aria-label="Time of the observation">
+        <button type="button" class="linkbtn" id="obsNow" hidden>Now</button>
+      </div>
+    </div>
+    <p class="syncline" id="obsSync" role="status"></p>
+    <div id="obsList" class="list"></div>
+    <div class="spacer"></div>
+  </section>
+</div>
+
+<nav class="bottom" aria-label="Main">
+  <a href="#viewer" data-view="viewer">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l9 5v10l-9 5-9-5V7z"></path><path d="M12 22V12M21 7l-9 5-9-5"></path></svg>3D</a>
+  <a href="#forecast" data-view="forecast">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"></rect><path d="M3 9h18M8 2v4M16 2v4"></path></svg>Forecast</a>
+  <a href="#log" data-view="log">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h6v3H9z"></path><path d="M7 5H5v16h14V5h-2"></path><path d="M9 13l2 2 4-4"></path></svg>Log</a>
+  <a href="#about" data-view="about">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v6M12 7.5v.5"></path></svg>How</a>
+</nav>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

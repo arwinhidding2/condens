@@ -1,0 +1,12 @@
+{
+  "name": "Condens – skate space condensation forecast",
+  "short_name": "Condens",
+  "start_url": "./#viewer",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F4F6F8",
+  "theme_color": "#F4F6F8",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
