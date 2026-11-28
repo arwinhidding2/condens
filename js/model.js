@@ -4,8 +4,8 @@
 import {
   pSat, xFromPv, pvFromX, xSat, dewPoint, skyTemp, hWind, hCeilingCold,
   hNatural, hTube, betaX, lw, L_V, CP_AIR, RHO_AIR, sunPosition, splitSolar, sunlitShare,
-} from './physics.js?v=20261128202327';
-import { sheet } from './config.js?v=20261128202327';
+} from './physics.js?v=20261128202548';
+import { sheet } from './config.js?v=20261128202548';
 
 const DT_DEFAULT = 10;    // s, explicit step (cfg.numerics.dt overrides)
 const OUT_EVERY = 600;    // s, output resolution

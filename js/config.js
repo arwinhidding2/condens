@@ -17,7 +17,7 @@ export const SHEETS = {
 
 export const DEFAULTS = {
   site: {
-    name: 'Skate space',
+    name: 'Velrome Miniramp',
     lat: 51.9005,   // Oostdijk 29, 3077 CP Rotterdam (Oud-IJsselmonde, on the Nieuwe Maas dike), PDOK
     lon: 4.5671,
     elevationKm: 0,

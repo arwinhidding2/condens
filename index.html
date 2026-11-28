@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#F4F6F8">
-<title>Condens – skate space condensation forecast</title>
+<title>Velrome Miniramp – condensation forecast</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20261128202327">
+<link rel="stylesheet" href="styles.css?v=20261128202548">
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
@@ -24,7 +24,7 @@
   <section id="view-forecast" class="view" aria-label="Forecast">
     <header class="top">
       <div>
-        <h1 id="siteName">Skate space</h1>
+        <h1 id="siteName">Velrome Miniramp</h1>
         <div class="sub" id="updated">Loading forecast…</div>
       </div>
       <button class="iconbtn" id="refresh" aria-label="Refresh forecast">
@@ -34,7 +34,7 @@
     <header class="top"><div><h2 class="h2">Next 7 days</h2><div class="sub" id="fcSource"></div></div></header>
     <div class="legendrow">
       <span><i class="dot" style="background:#7F1D1D"></i>Dripping</span>
-      <span><i class="dot" style="background:#EF4444"></i>Roof wet inside, no drips</span>
+      <span><i class="dot" style="background:#FCA5A5"></i>Roof wet inside, no drips</span>
       <span><i class="dot" style="background:#CBD5E1"></i>Roof dry</span>
     </div>
     <div class="daylist" id="daylist"></div>
@@ -57,7 +57,7 @@
       <input id="slider" type="range" min="0" max="143" step="1" value="42">
     </div>
     <div class="viewport">
-      <canvas id="three" aria-label="3D view of the skate space, cut open"></canvas>
+      <canvas id="three" aria-label="3D view of the Velrome Miniramp, cut open"></canvas>
       <div class="legend" id="layerLabel"></div>
       <div class="chips viewchips" role="group" aria-label="Layer" id="modes"></div>
       <button type="button" class="todaybtn" id="goToday" aria-label="Show today, now">Today</button>
@@ -122,7 +122,7 @@
     <div class="card">
       <span class="cardtitle">Weather data</span>
       <ul>
-        <li><b>Past days: measured</b> at KNMI station 344, Rotterdam The Hague Airport, about 11 km from the skate space. KNMI publishes it about 1½ days later.</li>
+        <li><b>Past days: measured</b> at KNMI station 344, Rotterdam The Hague Airport, about 11 km from the Velrome Miniramp. KNMI publishes it about 1½ days later.</li>
         <li><b>Coming days: forecast</b> from Open-Meteo (mainly KNMI's HARMONIE model, about 2 km grid) for Oostdijk 29.</li>
         <li>The header on the Days screen shows up to when the weather is measured.</li>
       </ul>
@@ -209,6 +209,6 @@
 </nav>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script type="module" src="js/main.js?v=20261128202327"></script>
+<script type="module" src="js/main.js?v=20261128202548"></script>
 </body>
 </html>
