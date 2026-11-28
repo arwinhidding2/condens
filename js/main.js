@@ -488,7 +488,7 @@ function timeTicks(x, yTop, yBottom, yText, size) {
 /** Flat dripping graph for the 3D tab: same time axis as the Forecast charts, with the draggable time bar. */
 function renderMiniChart() {
   const d = state.days[state.dayIdx];
-  if (!d || !$('chart3d').offsetParent) return;   // hidden tab: drawn when it opens
+  if (!d || !$('chart3d')?.offsetParent) return;   // hidden tab: drawn when it opens
   $('day3d').textContent = `${fmtDay.format(keyToDate(d.key))} ${fmtDate.format(keyToDate(d.key))}`;
   $('dayPrev3d').disabled = state.dayIdx <= 0;
   $('dayNext3d').disabled = state.dayIdx >= state.days.length - 1;
@@ -584,7 +584,7 @@ function renderChart() {
 function renderForecast() {
   const todayKey = localParts(Date.now()).key;
   const col = { drip: C.drip, wet: C.w2, dry: C.dry, none: '#EEF1F4' };
-  $('daylist').innerHTML = state.days.map((d) => {
+  $('daylist').innerHTML = state.days.filter((d) => d.key >= todayKey && d.key <= shiftKey(todayKey, 6)).map((d) => {
     const s = d.summary;
     const i = state.days.indexOf(d);
     const strip = (s?.states ?? []).map((st) => `<span style="background:${col[st]}"></span>`).join('');
@@ -758,13 +758,12 @@ const AT_HOME = /^(localhost|127\.|\[?::1\]?$|10\.|192\.168\.|172\.(1[6-9]|2\d|3
 const LOG_ON = Boolean(LOG_URL) || AT_HOME;
 
 function route() {
-  if (!LOG_ON && location.hash === '#log') { location.hash = '#viewer'; return; }
-  const v = (location.hash || '#viewer').slice(1);   // the 3D view opens first
+  if (!LOG_ON && location.hash === '#log') { location.hash = '#forecast'; return; }
+  const v = (location.hash || '#forecast').slice(1);   // the forecast opens first
   for (const el of document.querySelectorAll('.view')) el.classList.toggle('active', el.id === `view-${v}`);
   for (const a of document.querySelectorAll('nav.bottom a')) a.classList.toggle('on', a.dataset.view === v);
   if (v === 'log') { syncObs(); renderObs(); }
-  if (v === 'viewer') { state.viewer?.resize(); renderMiniChart(); }
-  if (v === 'forecast') renderChart();
+  if (v === 'viewer') { state.viewer?.resize(); renderDayChips(); renderChart(); }
   window.scrollTo(0, 0);
 }
 
@@ -786,7 +785,7 @@ function bind() {
     renderViewerTime();
   };
   $('dayPrev').addEventListener('click', () => stepDay(-1));
-  $('dayPrev3d').addEventListener('click', () => stepDay(-1));
+  $('dayPrev3d')?.addEventListener('click', () => stepDay(-1));
   // Today: jump to today's date and the current time
   $('goToday').addEventListener('click', () => {
     const now = localParts(Date.now());
@@ -797,7 +796,7 @@ function bind() {
     renderDayChips();
     renderViewerTime();
   });
-  $('dayNext3d').addEventListener('click', () => stepDay(1));
+  $('dayNext3d')?.addEventListener('click', () => stepDay(1));
   $('dayNext').addEventListener('click', () => stepDay(1));
   // mouse wheel scrolls the day row sideways
   $('daychips').addEventListener('wheel', (e) => {
@@ -859,7 +858,7 @@ function bind() {
     for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(ev, () => { dragging = false; });
   };
   enableDrag($('chart'));
-  enableDrag($('chart3d'));
+  if ($('chart3d')) enableDrag($('chart3d'));
   $('daylist').addEventListener('click', (e) => {
     const b = e.target.closest('[data-day]');
     if (!b) return;
@@ -867,6 +866,7 @@ function bind() {
     const w = state.days[state.dayIdx].summary?.dripWindow;
     state.slot = w ? w[0] * 6 + 6 : 7 * 6;
     renderDayChips();
+    location.hash = '#viewer';   // open the day: charts and 3D model
     renderViewerTime();
     window.scrollTo({ top: 0, behavior: 'smooth' });   // charts are at the top of the same tab
   });
