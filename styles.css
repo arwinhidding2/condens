@@ -349,3 +349,15 @@ nav.bottom a { font-size: 11px; }
   #view-viewer.active { max-width: 1100px; margin: 0 auto; }
   #view-viewer > .viewport { height: calc(100vh - 140px); max-height: 720px; }
 }
+
+/* Day tab: time slider right under the 3D view, temperature and humidity below */
+#view-viewer > .timebar3d { margin: 8px 16px 0 16px; }
+#view-viewer > .timebar3d b { font-variant-numeric: tabular-nums; min-width: 44px; }
+#view-viewer > .timebar3d input { height: 32px; }
+#chartClimate { cursor: ew-resize; touch-action: pan-y; user-select: none; }
+#chartClimate .chartpanel + .chartpanel { margin-top: 18px; padding-top: 14px; border-top: 1px solid #D5DBE1; }
+@media (min-width: 1000px) { #view-viewer > .timebar3d { margin-left: 0; margin-right: 0; } }
+/* phones: a landscape-shaped 3D box, so the fixed across-the-ramp view fills it */
+@media (max-width: 999px) {
+  #view-viewer > .viewport { height: auto; min-height: 0; aspect-ratio: 4 / 3.4; }
+}

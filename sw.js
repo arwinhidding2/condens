@@ -1,5 +1,5 @@
 // Offline shell: cache app files and the three.js modules; the forecast is cached by the app itself.
-const CACHE = 'condens-v7-20261128202548';
+const CACHE = 'condens-v7-20261128203106';
 const SHELL = [
   './', './index.html', './styles.css', './manifest.webmanifest', './icon.svg',
   './js/main.js', './js/model.js', './js/physics.js', './js/config.js', './js/weather.js', './js/viewer3d.js',

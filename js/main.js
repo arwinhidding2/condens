@@ -1,7 +1,7 @@
-import { DEFAULTS, SHEETS, LOG_URL, deepMerge } from './config.js?v=20261128202548';
-import { simulate } from './model.js?v=20261128202548';
-import { getWeather, cachedWeather } from './weather.js?v=20261128202548';
-import { pSat } from './physics.js?v=20261128202548';
+import { DEFAULTS, SHEETS, LOG_URL, deepMerge } from './config.js?v=20261128203106';
+import { simulate } from './model.js?v=20261128203106';
+import { getWeather, cachedWeather } from './weather.js?v=20261128203106';
+import { pSat } from './physics.js?v=20261128203106';
 
 const TZ = 'Europe/Amsterdam';
 const CFG_KEY = 'condens.cfg.v3';   // v3: only the user's own changes are stored
@@ -270,14 +270,25 @@ function shiftKey(key, days) {
 let runTimer;
 function runSoon() { clearTimeout(runTimer); runTimer = setTimeout(run, 250); }
 
-async function refresh() {
+/** Fetch new weather and recompute every 10 minutes while the page is open (and on coming back to it). */
+const AUTO_REFRESH_MS = 10 * 60e3;
+async function autoRefresh() {
+  if (document.hidden || Date.now() - (state.weather?.fetched ?? 0) < AUTO_REFRESH_MS - 30e3) return;
+  const key = state.days[state.dayIdx]?.key;   // stay on the day being looked at
+  await refresh(true);
+  const i = state.days.findIndex((d) => d.key === key);
+  if (i >= 0 && i !== state.dayIdx) { state.dayIdx = i; renderDayChips(); renderViewerTime(); }
+}
+
+async function refresh(quiet = false) {
   const { lat, lon } = state.cfg.site;
-  $('updated').textContent = 'Loading forecast…';
+  if (!quiet) $('updated').textContent = 'Loading forecast…';
   try {
     // 14 past days only warm the model up (wet floor, ice, water on surfaces); 16 forecast days = today + 15
     state.weather = await getWeather(lat, lon, { pastDays: 14, forecastDays: 16 });
-    if (state.weather.source === 'cache') toast('Offline – showing the last saved forecast');
+    if (state.weather.source === 'cache' && !quiet) toast('Offline – showing the last saved forecast');
   } catch (e) {
+    if (quiet) return;   // keep showing what we have; try again later
     $('updated').textContent = 'No forecast available (offline?)';
     toast(`Forecast failed: ${e.message}`);
     return;
@@ -408,6 +419,7 @@ function renderViewerTime() {
   const sm = currentSample();
   if (!sm) return;
   $('slider').value = state.slot;
+  $('time3d').textContent = `${String(Math.floor(state.slot / 6)).padStart(2, '0')}:${String((state.slot % 6) * 10).padStart(2, '0')}`;
   renderChart();
   renderMiniChart();
   const status = sm.dripTotal > 0.5 ? 'dripping' : 'not dripping';
@@ -549,8 +561,8 @@ function renderChart() {
     <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Dripping from the beams for the selected day, grams per hour">
       <line x1="${x(0)}" y1="${bottom}" x2="${x(144)}" y2="${bottom}" stroke="#E2E6EA"></line>
       ${ticksX}${area}${refs}${obs}${handle}${axisL}</svg>
-    <div class="keys"><span><i class="sq" style="background:${DRIP_FILL}"></i>Dripping, g/h</span><span><i class="sw" style="border-top:1px dashed #6B7280;height:0"></i>Low ≈ a couple of drops/min · Medium ≈ a steady few · High ≈ heavy (as on 22 Nov)</span></div></div>`
-    + linePanel('Temperature', '°C', [
+    <div class="keys"><span><i class="sq" style="background:${DRIP_FILL}"></i>Dripping, g/h</span><span><i class="sw" style="border-top:1px dashed #6B7280;height:0"></i>Low ≈ a couple of drops/min · Medium ≈ a steady few · High ≈ heavy (as on 22 Nov)</span></div></div>`;
+  $('chartClimate').innerHTML = linePanel('Temperature', '°C', [
       { v: (sm) => sm.To, color: '#9CA3AF', w: 1.5, label: 'Outside' },
       { v: (sm) => sm.Ti, color: '#0F766E', label: 'Inside air' },
       { v: (sm) => sm.roofI, color: '#64748B', label: 'Roof (inner skin)' },
@@ -769,7 +781,7 @@ function route() {
 
 function bind() {
   window.addEventListener('hashchange', route);
-  $('refresh').addEventListener('click', refresh);
+  $('refresh').addEventListener('click', () => refresh());
   $('modes').addEventListener('click', (e) => {
     const b = e.target.closest('[data-mode]');
     if (!b) return;
@@ -858,6 +870,7 @@ function bind() {
     for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(ev, () => { dragging = false; });
   };
   enableDrag($('chart'));
+  enableDrag($('chartClimate'));
   if ($('chart3d')) enableDrag($('chart3d'));
   $('daylist').addEventListener('click', (e) => {
     const b = e.target.closest('[data-day]');
@@ -973,7 +986,7 @@ function bind() {
 
 async function initViewer() {
   try {
-    const { Viewer } = await import('./viewer3d.js?v=20261128202548');
+    const { Viewer } = await import('./viewer3d.js?v=20261128203106');
     state.viewer = new Viewer($('three'), {
       onPick: () => {},
     });
@@ -999,6 +1012,8 @@ function init() {
   let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { renderChart(); renderMiniChart(); }, 150); });
   if (!LOG_ON) document.querySelector('nav.bottom a[data-view="log"]')?.remove();   // public site without a shared log
   else { setInterval(syncObs, 60000); window.addEventListener('online', syncObs); }
+  setInterval(autoRefresh, 60e3);
+  document.addEventListener('visibilitychange', autoRefresh);
   window.condens = state;   // handy for inspecting from the browser console
   bind();
   route();

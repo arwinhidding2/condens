@@ -9,7 +9,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20261128202548">
+<link rel="stylesheet" href="styles.css?v=20261128203106">
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
@@ -54,16 +54,16 @@
       <div id="chart" title="Drag to choose the time"></div>
       <label for="slider" class="readout" id="readout"></label>
       <div class="drying" id="drying"></div>
-      <input id="slider" type="range" min="0" max="143" step="1" value="42">
     </div>
     <div class="viewport">
       <canvas id="three" aria-label="3D view of the Velrome Miniramp, cut open"></canvas>
       <div class="legend" id="layerLabel"></div>
       <div class="chips viewchips" role="group" aria-label="Layer" id="modes"></div>
       <button type="button" class="todaybtn" id="goToday" aria-label="Show today, now">Today</button>
-      <div class="hint" id="viewHint">Drag to rotate · scroll or pinch to zoom</div>
       <div class="viewmsg" id="viewMsg">Loading the 3D model…</div>
     </div>
+    <div class="timebar3d"><b id="time3d"></b><input id="slider" type="range" min="0" max="143" step="1" value="42" aria-label="Time of day"></div>
+    <div class="card chart"><div id="chartClimate" title="Drag to choose the time"></div></div>
     <div class="spacer"></div>
   </section>
 
@@ -209,6 +209,6 @@
 </nav>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script type="module" src="js/main.js?v=20261128202548"></script>
+<script type="module" src="js/main.js?v=20261128203106"></script>
 </body>
 </html>
