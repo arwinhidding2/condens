@@ -270,7 +270,7 @@ nav.bottom a.on { color: var(--blue); font-weight: 600; }
 .logrow .x { border: 0; background: none; color: var(--muted); font-size: 18px; min-width: 32px; min-height: 32px; cursor: pointer; }
 @media (min-width: 1000px) { #view-log .syncline { margin-left: 0; margin-right: 0; } #view-log .list { margin-left: 0; margin-right: 0; } }
 
-.chartpanel + .chartpanel { margin-top: 6px; padding-top: 6px; border-top: 1px solid #EEF1F4; }
+.chartpanel + .chartpanel { margin-top: 18px; padding-top: 14px; border-top: 1px solid #D5DBE1; }
 .charttitle { font-size: 12px; font-weight: 600; color: var(--muted2); margin-bottom: 2px; }
 .chartpanel .keys { margin-top: 2px; }
 

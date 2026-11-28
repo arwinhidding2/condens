@@ -658,8 +658,23 @@ export class Viewer {
     const top = roof.length ? Math.max(...roof.map((m) => new THREE.Box3().setFromObject(m).max.y)) : b.max.y;
     this.active = this.camera;
     this.controls.object = this.camera;
-    this.camera.position.set(cutX - 4.5, top * 0.55, c.z + 1.5);
-    this.controls.target.set(c.x + 0.8, top * 0.45, c.z);
+    // same viewing direction as before, but back off until the whole ramp fits the canvas
+    const ramp = this.meshes.filter((m) => m.userData.cat === 'ramp' && m.visible);
+    const rb = new THREE.Box3();
+    for (const m of ramp) rb.union(new THREE.Box3().setFromObject(m));
+    const target = rb.isEmpty() ? new THREE.Vector3(c.x + 0.8, top * 0.45, c.z) : rb.getCenter(new THREE.Vector3());
+    if (!rb.isEmpty()) target.y = Math.max(target.y, top * 0.35);   // keep some roof and beams in view
+    const dir = new THREE.Vector3(cutX - 4.5, top * 0.55, c.z + 1.5).sub(new THREE.Vector3(c.x + 0.8, top * 0.45, c.z)).normalize();
+    let dist = 5;
+    if (!rb.isEmpty()) {
+      const r = rb.getBoundingSphere(new THREE.Sphere()).radius;
+      const aspect = (this.canvas.clientWidth || 1) / (this.canvas.clientHeight || 1);
+      const vf = THREE.MathUtils.degToRad(this.camera.fov) / 2;
+      const hf = Math.atan(Math.tan(vf) * aspect);
+      dist = r / Math.sin(Math.min(vf, hf));   // the whole ramp (its bounding sphere) fits, with a little margin
+    }
+    this.camera.position.copy(target).addScaledVector(dir, dist);
+    this.controls.target.copy(target);
     this.controls.update();
   }
 

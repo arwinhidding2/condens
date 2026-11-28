@@ -175,6 +175,7 @@ function toast(msg) {
 }
 
 // ---------------------------------------------------------------- colours
+const DRIP_FILL = '#2563EB';   // blue: dripping water in the graphs
 const C = { drip: '#7F1D1D', w3: '#B91C1C', w2: '#EF4444', w1: '#FCA5A5', dry: '#CBD5E1' };   // water scale: light -> dark red, drip = deep red
 function condColor(w, dripping) {
   if (dripping) return C.drip;
@@ -496,13 +497,13 @@ function renderMiniChart() {
   const gMax = Math.max(...arr.map((sm) => sm.dripTotal), DRIP_LEVELS.at(-1)[1]) * 1.08;
   const y = (v) => bottom - (Math.min(v, gMax) / gMax) * (bottom - top);
   const pts = arr.map((sm) => `${x(sm.slot).toFixed(1)},${y(sm.dripTotal).toFixed(1)}`).join(' L');
-  const area = arr.length ? `<path d="M${x(arr[0].slot).toFixed(1)},${bottom} L${pts} L${x(arr.at(-1).slot).toFixed(1)},${bottom} Z" fill="${C.drip}" fill-opacity="0.9"></path>` : '';
+  const area = arr.length ? `<path d="M${x(arr[0].slot).toFixed(1)},${bottom} L${pts} L${x(arr.at(-1).slot).toFixed(1)},${bottom} Z" fill="${DRIP_FILL}" fill-opacity="0.9"></path>` : '';
   const high = `<line x1="${x(0)}" y1="${y(DRIP_LEVELS.at(-1)[1]).toFixed(1)}" x2="${x(144)}" y2="${y(DRIP_LEVELS.at(-1)[1]).toFixed(1)}" stroke="#9CA3AF" stroke-dasharray="3 3"></line>`;
   const cx = x(state.slot);
   const ticks = timeTicks(x, top, bottom, H - 3, 8.5);
   $('chart3d').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Dripping for the selected day; drag to choose the time">
     <line x1="${x(0)}" y1="${bottom}" x2="${x(144)}" y2="${bottom}" stroke="#E2E6EA"></line>${ticks}${area}${high}
-    <text x="2" y="${top + 8}" font-size="10" fill="${C.drip}">drips</text>
+    <text x="2" y="${top + 8}" font-size="10" fill="${DRIP_FILL}">drips</text>
     <line x1="${cx}" y1="0" x2="${cx}" y2="${bottom}" stroke="#14181C" stroke-width="1.5"></line>
     <rect x="${cx - 5}" y="${bottom - 2}" width="10" height="12" rx="3" fill="#14181C"></rect></svg>`;
 }
@@ -530,9 +531,9 @@ function renderChart() {
   const refs = DRIP_LEVELS.filter(([, v]) => v <= gMax).map(([name, v]) => `<line x1="${x(0)}" y1="${yG(v).toFixed(1)}" x2="${x(144)}" y2="${yG(v).toFixed(1)}" stroke="#6B7280" stroke-width="1" stroke-dasharray="4 3"></line>
     <text x="${(x(144) - 2).toFixed(1)}" y="${(yG(v) - 3).toFixed(1)}" font-size="10" fill="#374151" text-anchor="end">${name}</text>`).join('');
   const clampG = (v) => Math.min(v, gMax);
-  const area = arr.length ? `<path d="M${x(arr[0].slot).toFixed(1)},${bottom} L${pts.join(' L')} L${x(arr[arr.length - 1].slot).toFixed(1)},${bottom} Z" fill="${C.drip}" fill-opacity="0.9" stroke="${C.drip}" stroke-width="1"></path>` : '';
+  const area = arr.length ? `<path d="M${x(arr[0].slot).toFixed(1)},${bottom} L${pts.join(' L')} L${x(arr[arr.length - 1].slot).toFixed(1)},${bottom} Z" fill="${DRIP_FILL}" fill-opacity="0.9" stroke="${DRIP_FILL}" stroke-width="1"></path>` : '';
   const fmtMl = (v) => (v >= 1000 ? `${(v / 1000).toFixed(v >= 10000 ? 0 : 1)} L` : `${v < 10 && v % 1 ? v.toFixed(1) : Math.round(v)} ml`);
-  const axisL = [0, gMax / 2, gMax].map((v) => `<text x="2" y="${(yG(v) + 3).toFixed(1)}" font-size="10" fill="${C.drip}">${Math.round(v)} g/h</text>`).join('');
+  const axisL = [0, gMax / 2, gMax].map((v) => `<text x="2" y="${(yG(v) + 3).toFixed(1)}" font-size="10" fill="${DRIP_FILL}">${Math.round(v)} g/h</text>`).join('');
   const ticksX = timeTicks(x, top, bottom, H - 4, 8.5);
   const obs = state.obs.filter((o) => localParts(o.t).key === d.key).map((o) => {
     const p = localParts(o.t);
@@ -548,7 +549,7 @@ function renderChart() {
     <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Dripping from the beams for the selected day, grams per hour">
       <line x1="${x(0)}" y1="${bottom}" x2="${x(144)}" y2="${bottom}" stroke="#E2E6EA"></line>
       ${ticksX}${area}${refs}${obs}${handle}${axisL}</svg>
-    <div class="keys"><span><i class="sq" style="background:${C.drip}"></i>Dripping, g/h</span><span><i class="sw" style="border-top:1px dashed #6B7280;height:0"></i>Low ≈ a couple of drops/min · Medium ≈ a steady few · High ≈ heavy (as on 22 Nov)</span></div></div>`
+    <div class="keys"><span><i class="sq" style="background:${DRIP_FILL}"></i>Dripping, g/h</span><span><i class="sw" style="border-top:1px dashed #6B7280;height:0"></i>Low ≈ a couple of drops/min · Medium ≈ a steady few · High ≈ heavy (as on 22 Nov)</span></div></div>`
     + linePanel('Temperature', '°C', [
       { v: (sm) => sm.To, color: '#9CA3AF', w: 1.5, label: 'Outside' },
       { v: (sm) => sm.Ti, color: '#0F766E', label: 'Inside air' },
