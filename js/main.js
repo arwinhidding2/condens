@@ -1,4 +1,4 @@
-import { DEFAULTS, SHEETS, deepMerge } from './config.js';
+import { DEFAULTS, SHEETS, LOG_URL, deepMerge } from './config.js';
 import { simulate } from './model.js';
 import { getWeather, cachedWeather } from './weather.js';
 import { pSat } from './physics.js';
@@ -7,6 +7,8 @@ const TZ = 'Europe/Amsterdam';
 const CFG_KEY = 'condens.cfg.v3';   // v3: only the user's own changes are stored
 const OBS_KEY = 'condens.obs.v2';
 const QUEUE_KEY = 'condens.obs.queue';
+const MINE_KEY = 'condens.obs.mine';   // {id: saved at ms}: entries made on this device, which it may delete for a while
+const DELETE_HOURS = 24;
 const newId = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`);
 const PARTMAP_KEY = 'condens.partmap.v1';
 const $ = (id) => document.getElementById(id);
@@ -53,6 +55,7 @@ async function syncObs() {
   syncing = true;
   const el = $('obsSync');
   try {
+    if (LOG_URL) { await syncSheet(el); return; }
     let queue = loadJSON(QUEUE_KEY, []);
     while (queue.length) {
       const job = queue[0];
@@ -82,6 +85,38 @@ async function syncObs() {
     el.textContent = n ? `${n} waiting for the PC · sent automatically later` : 'PC not reachable · entries are kept and sent later';
   } finally {
     syncing = false;
+  }
+}
+
+/** Shared log in a Google Sheet (tools/google-sheet-log/Code.gs). Plain-text bodies avoid a CORS preflight. */
+async function syncSheet(el) {
+  try {
+    let queue = loadJSON(QUEUE_KEY, []);
+    while (queue.length) {
+      const job = queue[0];
+      const body = job.op === 'add' ? { action: 'add', entry: job.entry } : { action: 'delete', id: job.id };
+      const res = await fetch(LOG_URL, { method: 'POST', body: JSON.stringify(body) });
+      if (!res.ok) throw new Error(`log answered ${res.status}`);
+      const ans = await res.json();
+      if (!ans.ok && job.op === 'add') throw new Error(ans.error || 'not saved');
+      if (!ans.ok) toast(`Not deleted: ${ans.error}`);
+      queue = loadJSON(QUEUE_KEY, []).slice(1);
+      saveJSON(QUEUE_KEY, queue);
+    }
+    const res = await fetch(LOG_URL, { cache: 'no-store' });
+    if (!res.ok) throw new Error(`log answered ${res.status}`);
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || 'log not readable');
+    state.obs = data.entries.filter((o) => Number.isFinite(o.t));
+    saveJSON(OBS_KEY, state.obs);
+    el.className = 'syncline ok';
+    el.textContent = `✓ Shared log · ${state.obs.length} entries`;
+    renderObs();
+    renderAll();
+  } catch {
+    const n = loadJSON(QUEUE_KEY, []).length;
+    el.className = 'syncline wait';
+    el.textContent = n ? `${n} waiting to be sent · sent automatically when online` : 'Log not reachable · showing the last copy';
   }
 }
 
@@ -638,7 +673,14 @@ function modelAt(t) {
 function renderObs() {
   const items = [...state.obs].sort((a, b) => b.t - a.t).slice(0, 30);
   $('obsList').innerHTML = items.length ? items.map((o) => `<div class="logrow"><span>${fmtDay.format(new Date(o.t))} ${fmtDate.format(new Date(o.t))} ${fmtTime.format(new Date(o.t))} · ${o.dripping == null ? 'dripping not noted' : o.dripping ? 'dripping' : 'not dripping'} · ramp ${o.wet ?? '–'}/10${o.note ? `<small>${escapeHtml(o.note)}</small>` : ''}</span>
-    <button class="x" data-delobs="${o.id}" aria-label="Delete entry">×</button></div>`).join('') : '<div class="logrow"><small>Nothing logged yet</small></div>';
+    ${canDelete(o) ? `<button class="x" data-delobs="${o.id}" aria-label="Delete entry">×</button>` : ''}</div>`).join('') : '<div class="logrow"><small>Nothing logged yet</small></div>';
+}
+
+/** On the PC every entry can be deleted; in the shared log only your own, shortly after saving. */
+function canDelete(o) {
+  if (!LOG_URL) return true;
+  const at = loadJSON(MINE_KEY, {})[o.id];
+  return at != null && Date.now() - at < DELETE_HOURS * 3600e3;
 }
 
 function escapeHtml(t) {
@@ -711,9 +753,11 @@ async function loadGLBBuffer(buf, name) {
 // ---------------------------------------------------------------- routing & events
 /** Opened from this PC or the home network? Only then the Log (saved on the PC) is available. */
 const AT_HOME = /^(localhost|127\.|\[?::1\]?$|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname) || location.protocol === 'file:';
+/** The Log tab: with a shared log (Google Sheet) for everyone, otherwise only at home (saved on the PC). */
+const LOG_ON = Boolean(LOG_URL) || AT_HOME;
 
 function route() {
-  if (!AT_HOME && location.hash === '#log') { location.hash = '#viewer'; return; }
+  if (!LOG_ON && location.hash === '#log') { location.hash = '#viewer'; return; }
   const v = (location.hash || '#viewer').slice(1);   // the 3D view opens first
   for (const el of document.querySelectorAll('.view')) el.classList.toggle('active', el.id === `view-${v}`);
   for (const a of document.querySelectorAll('nav.bottom a')) a.classList.toggle('on', a.dataset.view === v);
@@ -882,6 +926,7 @@ function bind() {
     const entry = { id: newId(), t, created: Date.now(), dripping: state.obsDrip, wet: +$('obsWet').value, note: $('obsNote').value.trim() };
     state.obs.push(entry);
     saveJSON(OBS_KEY, state.obs);
+    saveJSON(MINE_KEY, { ...loadJSON(MINE_KEY, {}), [entry.id]: Date.now() });
     saveJSON(QUEUE_KEY, [...loadJSON(QUEUE_KEY, []), { op: 'add', entry }]);
     syncObs();
     $('obsNote').value = '';
@@ -951,7 +996,7 @@ async function initViewer() {
 
 function init() {
   let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { renderChart(); renderMiniChart(); }, 150); });
-  if (!AT_HOME) document.querySelector('nav.bottom a[data-view="log"]')?.remove();   // public site: no log
+  if (!LOG_ON) document.querySelector('nav.bottom a[data-view="log"]')?.remove();   // public site without a shared log
   else { setInterval(syncObs, 60000); window.addEventListener('online', syncObs); }
   window.condens = state;   // handy for inspecting from the browser console
   bind();
@@ -963,7 +1008,7 @@ function init() {
   if (c) { state.weather = { ...c, source: 'cache' }; run(); }
   initViewer();
   refresh();
-  if (AT_HOME) syncObs();
+  if (LOG_ON) syncObs();
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }

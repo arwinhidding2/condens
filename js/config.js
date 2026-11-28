@@ -1,6 +1,10 @@
 // Default site, geometry, materials and calibration parameters.
 // Values marked "cal" are meant to be tuned against observations.
 
+// Shared observation log: the web-app address of the Google Sheet script (tools/google-sheet-log).
+// Empty = the log is kept on this PC only (local server) and hidden on the public site.
+export const LOG_URL = 'https://script.google.com/macros/s/AKfycbx7EO-wfhM6ZjermtW98pX7M70GTvDlKRFvqCCYn8AxzDgn0dKIRBLr_Lqcwj1Mgmm3/exec';
+
 export const SHEETS = {
   single: { label: 'PC single-skin', U: 5.9, mass: 1.4, tau: 0.88 },
   mw6:    { label: 'PC multiwall 6 mm (2-wall)', U: 3.5, mass: 1.3, tau: 0.80 },
