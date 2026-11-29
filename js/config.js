@@ -13,6 +13,11 @@ export const SHEETS = {
   // owner's sheets (28 Nov 2026): two PC skins with an air gap, ribs between them forming channels
   tw7:    { label: 'PC twin-wall 1 + 5 mm gap + 1 mm', U: 3.6, mass: 2.6, tau: 0.80 },
   tw11:   { label: 'PC twin-wall 1.5 + 8 mm gap + 1.5 mm', U: 3.4, mass: 3.8, tau: 0.78 },
+  // measured on site (29 Nov 2026):
+  // roof: one layer of polyester (GRP) sheet, 0.8-1 mm, ~1450 kg/m3; translucent, diffusing
+  grp1:   { label: 'Polyester (GRP) sheet, single layer 0.8-1 mm', U: 6.0, mass: 1.3, tau: 0.75 },
+  // front: channel sheet ("kanaalplaat") 15 mm, 0.5 mm skins, ribs every 12 mm, channels vertical
+  cs15:   { label: 'Channel sheet 15 mm (0.5 mm skins, ribs every 12 mm)', U: 2.9, mass: 1.7, tau: 0.78 },
 };
 
 export const DEFAULTS = {
@@ -29,7 +34,7 @@ export const DEFAULTS = {
     roofPitchDeg: 13.4,   // eaves 3.11 m, ridge 3.67 m
     frontArea: 21.5,      // m2 front gable + side strips above the containers + door
     volume: 94,           // m3 air under the roof
-    trussTubeLength: 150, // m of 40x40 tube: 5 trusses, 9 purlins, 2 eave beams, posts
+    trussTubeLength: 150, // m of tube: 5 trusses, 9 purlins, 2 eave beams, posts
     rampArea: 24,         // m2 riding surface (two transitions + flat), 3.4 m wide
     rampFootprint: 0.8,   // fraction of the floor under the ramp
     brickArea: 10.7,      // m2 back wall inside the space (window opening excluded)
@@ -42,12 +47,17 @@ export const DEFAULTS = {
     spaceWidth: 4.2,      // m between the containers
     spaceLength: 6.6,     // m, wall to front
     roofHeight: 3.4,      // m, mean height of the roof sheet
+    // openings, measured on site (29 Nov 2026); all run the full 6.6 m length of the space
+    gapEaves: 2 * 0.10 * 6.6,  // m2: 10 cm gap under the roof sheet on both sides, above the containers
+    gapRidge: 0.02 * 6.6,      // m2: 20 mm gap along the ridge
+    gapLow: 0.10 * 6.6,        // m2: 100 mm gap at floor level along the left container
+    gapHeight: 3.0,            // m between the low gap and the high gaps (eaves ~3.1 m, ridge 3.7 m)
   },
   materials: {
-    roofSheet: 'tw7',     // owner (28 Nov 2026): twin-wall, ~1 mm skins with a 5-8 mm air gap and ribs (channels)
-    frontSheet: 'tw7',
-    tubeSize: 0.04,       // m
-    tubeWall: 0.002,      // m
+    roofSheet: 'grp1',    // measured 29 Nov 2026: single polyester sheet, 0.8-1 mm, lying directly on the steel
+    frontSheet: 'cs15',   // measured 29 Nov 2026: 15 mm channel sheet, vertical channels
+    tubeSize: 0.03,       // m: trusses 30x30x3 mm (measured 29 Nov 2026)
+    tubeWall: 0.003,      // m
     rampThickness: 0.018, // m, ramp deck: tempered hardboard (Masonite) (owner)
     rampDensity: 1010,    // kg/m3, high-density hardboard (ASHRAE Handbook)
     rampHeatCap: 1340,    // J/kgK, hardboard (ASHRAE Handbook)
@@ -55,8 +65,13 @@ export const DEFAULTS = {
     steelAbsorptance: 0.8,
   },
   calibration: {
-    airChanges: 3,          // h-1 base (cracks)         cal
-    airChangesWind: 0.5,    // h-1 per m/s               cal
+    // Ventilation through the measured gaps (ASHRAE Fundamentals, natural ventilation):
+    //   wind:  Q = Cv * A_in * V_local,  A_in = half of all openings
+    //   stack: Q = Cd * A_eff * sqrt(2 g H |Ti - To| / T), A_eff = low gap in series with the high gaps
+    //   combined as sqrt(Qw^2 + Qs^2), plus a small base leak for other cracks
+    airChanges: 0.5,        // h-1 base leak (door, front sheet joints)   cal
+    ventCv: 0.3,            // wind effectiveness (ASHRAE: 0.25-0.35 for wind at an angle)   cal
+    ventCd: 0.6,            // discharge coefficient of the gaps
     windShelter: 0.5,       // local / 10 m wind         cal
     floorWetness: 0.05,     // wet share of the floor when the sand under the tiles is dry   cal
     // Calibrated on 22 Nov 2026 (heavy dripping, slowing at 12:00, stopped about 13:00) after 25 mm of rain on 18-21 Nov:
@@ -78,11 +93,11 @@ export const DEFAULTS = {
     puddleFilm: 0.2,        // kg/m2: drip water spreads to a ~0.2 mm film on plywood  cal
     runoffToTruss: 1.0,     // share of roof run-off caught by the purlins (owner: all of it runs to the beams)  cal
     trussTopShare: 0.4,     // share of tube length pressed against the roof: the 9 purlins (59 of 150 m)  3D
-    trussContactH: 30,      // W m-2 K-1 contact conductance tube top face <-> sheet (≈1 mm gap)  cal
+    trussContactH: 30,      // W m-2 K-1 contact conductance tube top face <-> sheet; the sheet lies directly on the steel (29 Nov 2026)  cal
     roofSkyView: 0.9,
     frontSkyView: 0.45,
     backSpaceTauH: 24,      // h: the unheated space behind the brick wall follows outdoor temperature this slowly
-    cavityVent: 1,          // 0 = channels closed (still air in the gap), 1 = air moves through the channels; owner to check
+    cavityVent: 0.5,        // front channel sheet: 0 = channels closed, 1 = air moves through them; not checked yet
     deepGroundT: 10.5,      // °C at ~1.5 m depth, Rotterdam
   },
 };

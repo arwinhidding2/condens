@@ -1,7 +1,7 @@
-import { DEFAULTS, SHEETS, LOG_URL, deepMerge } from './config.js?v=20261128203106';
-import { simulate } from './model.js?v=20261128203106';
-import { getWeather, cachedWeather } from './weather.js?v=20261128203106';
-import { pSat } from './physics.js?v=20261128203106';
+import { DEFAULTS, SHEETS, LOG_URL, deepMerge } from './config.js?v=20261129161727';
+import { simulate } from './model.js?v=20261129161727';
+import { getWeather, cachedWeather } from './weather.js?v=20261129161727';
+import { pSat } from './physics.js?v=20261129161727';
 
 const TZ = 'Europe/Amsterdam';
 const CFG_KEY = 'condens.cfg.v3';   // v3: only the user's own changes are stored
@@ -986,7 +986,7 @@ function bind() {
 
 async function initViewer() {
   try {
-    const { Viewer } = await import('./viewer3d.js?v=20261128203106');
+    const { Viewer } = await import('./viewer3d.js?v=20261129161727');
     state.viewer = new Viewer($('three'), {
       onPick: () => {},
     });
@@ -1026,7 +1026,15 @@ function init() {
   refresh();
   if (LOG_ON) syncObs();
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    // a new version of the site installs in the background; when it takes over, reload once to show it
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (hadController && !reloaded) { reloaded = true; location.reload(); }
+    });
+    navigator.serviceWorker.register('sw.js').then((reg) => {
+      setInterval(() => reg.update().catch(() => {}), 10 * 60e3);   // also look for a new version while left open
+    }).catch(() => {});
   }
 }
 

@@ -4,8 +4,8 @@
 import {
   pSat, xFromPv, pvFromX, xSat, dewPoint, skyTemp, hWind, hCeilingCold,
   hNatural, hTube, betaX, lw, L_V, CP_AIR, RHO_AIR, sunPosition, splitSolar, sunlitShare,
-} from './physics.js?v=20261128203106';
-import { sheet } from './config.js?v=20261128203106';
+} from './physics.js?v=20261129161727';
+import { sheet } from './config.js?v=20261129161727';
 
 const DT_DEFAULT = 10;    // s, explicit step (cfg.numerics.dt overrides)
 const OUT_EVERY = 600;    // s, output resolution
@@ -275,7 +275,13 @@ export function simulate(weather, cfg) {
     const dContAir = (To - s.contAir) / (6 * 3600);
 
     // ---- indoor air: heat & moisture -----------------------------------
-    const n = c.airChanges + c.airChangesWind * Vloc;          // h-1
+    // ventilation through the measured gaps (see config): wind and stack effect combined
+    const gapAll = (g.gapEaves ?? 0) + (g.gapRidge ?? 0) + (g.gapLow ?? 0);
+    const gapHigh = (g.gapEaves ?? 0) + (g.gapRidge ?? 0), gapLow = g.gapLow ?? 0;
+    const aEff = gapHigh > 0 && gapLow > 0 ? 1 / Math.sqrt(1 / gapHigh ** 2 + 1 / gapLow ** 2) : 0;
+    const qWind = (c.ventCv ?? 0.3) * (gapAll / 2) * Vloc;                                         // m3/s
+    const qStack = (c.ventCd ?? 0.6) * aEff * Math.sqrt(2 * 9.81 * (g.gapHeight ?? 3) * Math.abs(s.Ti - To) / (To + 273.15));
+    const n = (c.airChanges ?? 0) + (c.airChangesWind ?? 0) * Vloc + Math.hypot(qWind, qStack) * 3600 / g.volume;   // h-1
     const vent = RHO_AIR * g.volume * n / 3600;                // kg/s
     const Qconv = hRoofIn * g.roofArea * (s.roofI - s.Ti)
       + hFrontIn * g.frontArea * (s.frontI - s.Ti)
