@@ -1,7 +1,7 @@
-import { DEFAULTS, SHEETS, LOG_URL, deepMerge } from './config.js?v=20261129161727';
-import { simulate } from './model.js?v=20261129161727';
-import { getWeather, cachedWeather } from './weather.js?v=20261129161727';
-import { pSat } from './physics.js?v=20261129161727';
+import { DEFAULTS, SHEETS, LOG_URL, deepMerge } from './config.js?v=20261129162732';
+import { simulate } from './model.js?v=20261129162732';
+import { getWeather, cachedWeather } from './weather.js?v=20261129162732';
+import { pSat } from './physics.js?v=20261129162732';
 
 const TZ = 'Europe/Amsterdam';
 const CFG_KEY = 'condens.cfg.v3';   // v3: only the user's own changes are stored
@@ -349,6 +349,66 @@ function dripWin(day) {
   return runs.map(([a, b]) => `${slotTime(a)}–${slotTime(b)}`).join(', ');
 }
 
+const fmtLongDay = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long' });
+
+/** Plain-language prediction for the selected day, with the main reasons (Forecast tab). */
+function renderStory() {
+  const el = $('dayStory');
+  const d = state.days[state.dayIdx];
+  if (!el || !d) return;
+  const S = d.samples;
+  const dripping = dripsOn(d.summary);
+  const wetS = S.filter((sm) => sm.Wroof > 2 || sm.Wtruss > 2);
+  // the moments that matter: the dripping, else the wet spell, else the night (00-08)
+  const drip = S.filter((sm) => sm.dripTotal > 0.5);
+  const focus = drip.length ? drip : wetS.length ? wetS : S.filter((sm) => sm.slot < 48);
+  const mean = (f, arr = focus) => arr.reduce((a, sm) => a + f(sm), 0) / Math.max(1, arr.length);
+  const r0 = (v) => String(Math.round(v) || 0);   // no "-0"
+  const rh = (sm) => Math.min(100, (pSat(sm.Tdo) / pSat(sm.To)) * 100);
+  const run = (arr) => arr.length ? `${slotTime(arr[0].slot)}–${slotTime(Math.min(144, arr[arr.length - 1].slot + 1))}` : '';
+
+  let head;
+  if (dripping) head = `Dripping expected ${dripWin(d)}.`;
+  else if (wetS.length) head = `The roof is wet inside ${run(wetS)}, but it should not drip.`;
+  else head = 'Dry: no condensation expected.';
+
+  const why = [];
+  const T = mean((sm) => sm.To), Td = mean((sm) => sm.Tdo), RH = mean(rh), cloud = mean((sm) => sm.cloud ?? 0), wind = mean((sm) => sm.wind ?? 0);
+  why.push(`Outside it is about ${r0(T)} °C with ${RH.toFixed(0)} % relative humidity (dew point ${r0(Td)} °C)${RH >= 92 ? ': the air is almost saturated' : RH < 75 ? ': fairly dry air' : ''}.`);
+  const roofGap = mean((sm) => sm.Tdi - sm.roofI);
+  if (dripping || wetS.length) {
+    const roofT = r0(mean((sm) => sm.roofI));
+    const below = roofGap >= 0.3 ? `${roofGap.toFixed(1)} °C below the dew point of the air under it` : 'right at the dew point of the air under it';
+    why.push(dripping
+      ? `The roof sheet cools to about ${roofT} °C on the inside, ${below}, so water condenses on it and runs to the purlins.`
+      : `The roof sheet cools to about ${roofT} °C on the inside, ${below}: a thin film forms, but not enough to run off and drip.`);
+  }
+  else why.push(`The roof sheet stays above the dew point of the air under it (about ${(-roofGap).toFixed(1)} °C margin), so no water forms.`);
+  if (cloud < 35) why.push('Clear sky: the thin roof loses heat to the sky and gets colder than the air.');
+  else if (cloud > 80) why.push(`Overcast: the roof stays close to the air temperature${dripping || wetS.length ? ', but the air is humid enough that even that is cold enough' : ''}.`);
+  else why.push('Partly cloudy: the roof cools a little below the air temperature.');
+  if (wind < 2) why.push('Little wind, so the cold roof is not warmed by the outside air.');
+  else if (wind > 6) why.push(`Windy (${wind.toFixed(0)} m/s): air blows through the gaps and keeps surfaces closer to the outside temperature.`);
+  if (focus.some((sm) => (sm.fogLwc ?? 0) > 0.01)) why.push('Fog: the air carries tiny droplets that add water to the roof.');
+  if (S.some((sm) => sm.frozen)) {
+    const thaw = S.find((sm, i) => i > 0 && S[i - 1].frozen && !sm.frozen);
+    why.push(`Below zero: frost forms on the roof${thaw ? ` and drips off when it thaws, around ${slotTime(thaw.slot)}` : ''}.`);
+  }
+  const sunMax = Math.max(...S.map((sm) => sm.sunElev ?? 0));
+  const sunlit = S.filter((sm) => (sm.roofSun ?? 0) > 0.05);
+  if (sunlit.length) why.push(`The sun reaches the roof ${run(sunlit)} and helps it dry.`);
+  else if (sunMax > 0) why.push(`The sun gets only ${sunMax.toFixed(0)}° above the horizon and the 10 m wall to the south keeps it off the roof, so it barely helps the roof dry.`);
+  if (dripping && drip.length) {
+    const last = drip[drip.length - 1];
+    if (last.slot < 140) why.push(`It stops around ${slotTime(last.slot + 1)}, when the roof warms up above the dew point and the water has run off.`);
+  }
+
+  el.innerHTML = `<div class="storyhead"><b>${fmtLongDay.format(keyToDate(d.key))}</b>
+      <a href="#viewer" class="linkbtn" id="storyOpen">Hour by hour →</a></div>
+    <p class="verdict${dripping ? ' drip' : ''}">${head}</p>
+    <ul>${why.map((w) => `<li>${w}</li>`).join('')}</ul>`;
+}
+
 function renderAlert() {
   const el = $('alert');
   if (!el) return;   // banner removed from the Forecast tab
@@ -594,6 +654,7 @@ function renderChart() {
 }
 
 function renderForecast() {
+  renderStory();
   const todayKey = localParts(Date.now()).key;
   const col = { drip: C.drip, wet: C.w1, dry: C.dry, none: '#EEF1F4' };
   $('daylist').innerHTML = state.days.filter((d) => d.key >= todayKey && d.key <= shiftKey(todayKey, 6)).map((d) => {
@@ -604,7 +665,7 @@ function renderForecast() {
     const riskCol = yes ? C.drip : '#374151';
     const amount = yes ? dripWin(d) : '';
     const nObs = state.obs.filter((o) => localParts(o.t).key === d.key).length;
-    return `<button class="dayrow${d.key === todayKey ? ' today' : ''}${d.key < todayKey ? ' past' : ''}" data-day="${i}">
+    return `<button class="dayrow${d.key === todayKey ? ' today' : ''}${d.key < todayKey ? ' past' : ''}${i === state.dayIdx ? ' sel' : ''}" data-day="${i}" aria-pressed="${i === state.dayIdx}">
       <div class="d"><b>${fmtDay.format(keyToDate(d.key))}</b><small>${fmtDate.format(keyToDate(d.key))}</small>${d.key < todayKey ? '<small class="tag">past</small>' : d.key === todayKey ? '<small class="tag now">today</small>' : ''}</div>
       <div class="mid"><div class="strip" aria-hidden="true">${strip}</div><small>${nightReason(s)}${nObs ? ` · ${nObs} observation${nObs > 1 ? 's' : ''}` : ''}${s && !s.complete ? ' · partial day' : ''}</small></div>
       <div class="r"><b style="color:${riskCol}">${s ? (yes ? 'Drips' : 'No drips') : '–'}</b><small>${amount}</small></div></button>`;
@@ -879,8 +940,8 @@ function bind() {
     const w = state.days[state.dayIdx].summary?.dripWindow;
     state.slot = w ? w[0] * 6 + 6 : 7 * 6;
     renderDayChips();
-    location.hash = '#viewer';   // open the day: charts and 3D model
     renderViewerTime();
+    renderForecast();   // stay on the Forecast tab: show this day's explanation
     window.scrollTo({ top: 0, behavior: 'smooth' });   // charts are at the top of the same tab
   });
   for (const id of ['geomFields', 'calFields']) {
@@ -986,7 +1047,7 @@ function bind() {
 
 async function initViewer() {
   try {
-    const { Viewer } = await import('./viewer3d.js?v=20261129161727');
+    const { Viewer } = await import('./viewer3d.js?v=20261129162732');
     state.viewer = new Viewer($('three'), {
       onPick: () => {},
     });

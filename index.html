@@ -9,7 +9,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20261129161727">
+<link rel="stylesheet" href="styles.css?v=20261129162732">
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
@@ -32,13 +32,14 @@
       </button>
     </header>
     <header class="top"><div><h2 class="h2">Next 7 days</h2><div class="sub" id="fcSource"></div></div></header>
+    <div class="card story" id="dayStory" aria-live="polite"></div>
     <div class="legendrow">
       <span><i class="dot" style="background:#7F1D1D"></i>Dripping</span>
       <span><i class="dot" style="background:#FCA5A5"></i>Roof wet inside, no drips</span>
       <span><i class="dot" style="background:#CBD5E1"></i>Roof dry</span>
     </div>
     <div class="daylist" id="daylist"></div>
-    <p class="note">"Wet" means condensation on the inside of the roof and on the steel. It only reaches the ramp when it drips. Bars run 00:00 → 24:00 local time. Tap a day to see it hour by hour, with the 3D model.</p>
+    <p class="note">"Wet" means condensation on the inside of the roof and on the steel. It only reaches the ramp when it drips. Bars run 00:00 → 24:00 local time. Tap a day to read why; "Hour by hour" opens it with the charts and the 3D model.</p>
     <div class="spacer"></div>
   </section>
 
@@ -209,6 +210,6 @@
 </nav>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script type="module" src="js/main.js?v=20261129161727"></script>
+<script type="module" src="js/main.js?v=20261129162732"></script>
 </body>
 </html>

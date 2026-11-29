@@ -361,3 +361,16 @@ nav.bottom a { font-size: 11px; }
 @media (max-width: 999px) {
   #view-viewer > .viewport { height: auto; min-height: 0; aspect-ratio: 4 / 3.4; }
 }
+
+/* Forecast: explanation of the selected day */
+.card.story { margin: 4px 16px 12px 16px; padding: 12px 14px; }
+.story .storyhead { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.story .storyhead b { font-size: 16px; }
+.story .storyhead .linkbtn { font-size: 13px; font-weight: 600; white-space: nowrap; text-decoration: none; }
+.story .verdict { margin: 6px 0 4px 0; font-size: 15px; font-weight: 600; }
+.story .verdict.drip { color: #7F1D1D; }
+.story ul { margin: 0; padding-left: 18px; font-size: 13px; color: var(--muted2); }
+.story li + li { margin-top: 3px; }
+.dayrow.sel { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue) inset; background: #F5F8FF; }
+@media (min-width: 1000px) { .card.story { margin-left: 0; margin-right: 0; } }
+.card.story:empty { display: none; }
