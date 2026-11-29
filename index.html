@@ -9,7 +9,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20261129162732">
+<link rel="stylesheet" href="styles.css?v=20261129163028">
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
@@ -114,6 +114,7 @@
         <li><b>Weather in.</b> Every hour: air temperature, dew point (humidity), wind, cloud cover, sunshine, rain, air pressure and visibility (fog).</li>
         <li><b>Surface temperatures.</b> Every 10 seconds the model works out the temperature of the roof sheet, the steel, the ramp, the floor, the brick wall, the containers and the air inside, from the heat each one gains and loses. On a clear night the roof loses heat to the cold sky and becomes colder than the air.</li>
         <li><b>Condensation.</b> When a surface is colder than the dew point of the air inside, water condenses on it. The colder and the more humid, the faster.</li>
+        <li><b>Damp film on the ramp.</b> The 18 mm hardboard deck warms up and cools down more slowly than the air. When it is colder than the dew point, a thin film of condensation forms on it, also where nothing drips. The forecast shows this in teal as "Ramp damp".</li>
         <li><b>Run-off.</b> The roof slopes 13°, so drops slide down the underside of the sheet to the next purlin. They gather on the lower edge of the beams; lower rows also catch what slips past the rows above, so they start first.</li>
         <li><b>Dripping.</b> When the beam edges cannot hold more water, it drips. Below 0 °C the water freezes (rime) and only drips once it thaws, often all at once late in the morning.</li>
         <li><b>Drying.</b> When surfaces warm above the dew point (sun, warmer air), the water evaporates and the dripping stops.</li>
@@ -210,6 +211,6 @@
 </nav>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script type="module" src="js/main.js?v=20261129162732"></script>
+<script type="module" src="js/main.js?v=20261129163028"></script>
 </body>
 </html>

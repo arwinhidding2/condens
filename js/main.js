@@ -1,7 +1,7 @@
-import { DEFAULTS, SHEETS, LOG_URL, deepMerge } from './config.js?v=20261129162732';
-import { simulate } from './model.js?v=20261129162732';
-import { getWeather, cachedWeather } from './weather.js?v=20261129162732';
-import { pSat } from './physics.js?v=20261129162732';
+import { DEFAULTS, SHEETS, LOG_URL, deepMerge } from './config.js?v=20261129163028';
+import { simulate } from './model.js?v=20261129163028';
+import { getWeather, cachedWeather } from './weather.js?v=20261129163028';
+import { pSat } from './physics.js?v=20261129163028';
 
 const TZ = 'Europe/Amsterdam';
 const CFG_KEY = 'condens.cfg.v3';   // v3: only the user's own changes are stored
@@ -175,7 +175,8 @@ function toast(msg) {
 }
 
 // ---------------------------------------------------------------- colours
-const DRIP_FILL = '#2563EB';   // blue: dripping water in the graphs
+const DRIP_FILL = '#2563EB';
+const FILM_COL = '#0D9488';   // teal: damp film on the ramp itself   // blue: dripping water in the graphs
 const C = { drip: '#7F1D1D', w3: '#B91C1C', w2: '#EF4444', w1: '#FCA5A5', dry: '#CBD5E1' };   // water scale: light -> dark red, drip = deep red
 function condColor(w, dripping) {
   if (dripping) return C.drip;
@@ -335,11 +336,14 @@ function nightReason(sum) {
 
 const dripsOn = (s) => !!s && s.dripTotalG > 5 && s.firstDripSlot != null;   // the yes/no the model is for
 /** Drip periods of a day as text, e.g. "00:00–13:40, 20:30–24:00" (gaps under 30 min are bridged). */
-function dripWin(day) {
+const FILM_G = 2;   // g/m2 condensed on the ramp deck itself: a thin damp film (slippery), separate from drips
+const rampFilm = (sm) => (sm.Wramp ?? 0) > FILM_G;
+const filmWin = (day) => dripWin(day, rampFilm);
+function dripWin(day, on = (sm) => sm.dripTotal > 0.5) {
   const runs = [];
   let start = null, last = null;
   for (const sm of day?.samples ?? []) {
-    if (sm.dripTotal > 0.5) {
+    if (on(sm)) {
       if (start != null && sm.slot - last > 3) { runs.push([start, last + 1]); start = null; }
       if (start == null) start = sm.slot;
       last = sm.slot;
@@ -372,6 +376,7 @@ function renderStory() {
   else if (wetS.length) head = `The roof is wet inside ${run(wetS)}, but it should not drip.`;
   else head = 'Dry: no condensation expected.';
 
+  const film = filmWin(d);
   const why = [];
   const T = mean((sm) => sm.To), Td = mean((sm) => sm.Tdo), RH = mean(rh), cloud = mean((sm) => sm.cloud ?? 0), wind = mean((sm) => sm.wind ?? 0);
   why.push(`Outside it is about ${r0(T)} °C with ${RH.toFixed(0)} % relative humidity (dew point ${r0(Td)} °C)${RH >= 92 ? ': the air is almost saturated' : RH < 75 ? ': fairly dry air' : ''}.`);
@@ -384,6 +389,14 @@ function renderStory() {
       : `The roof sheet cools to about ${roofT} °C on the inside, ${below}: a thin film forms, but not enough to run off and drip.`);
   }
   else why.push(`The roof sheet stays above the dew point of the air under it (about ${(-roofGap).toFixed(1)} °C margin), so no water forms.`);
+  {
+    const fS = S.filter(rampFilm);
+    if (fS.length) {
+      const under = Math.max(...fS.map((sm) => sm.Tdi - sm.ramp));
+      why.push(`The ramp deck itself ${under >= 0.3 ? `gets up to ${under.toFixed(1)} °C colder than the dew point` : 'drops to the dew point'}: it warms up more slowly than the humid air, so a thin damp film forms on it, also where nothing drips. It is slippery until it dries.`);
+    }
+    else why.push(`The ramp deck itself stays above the dew point${(dripping || wetS.length) ? ' (lowest margin ' + Math.max(0, Math.min(...S.map((sm) => sm.ramp - sm.Tdi))).toFixed(1) + ' °C)' : ''}, so no film forms on it${dripping ? '; it only gets wet where it drips' : ''}.`);
+  }
   if (cloud < 35) why.push('Clear sky: the thin roof loses heat to the sky and gets colder than the air.');
   else if (cloud > 80) why.push(`Overcast: the roof stays close to the air temperature${dripping || wetS.length ? ', but the air is humid enough that even that is cold enough' : ''}.`);
   else why.push('Partly cloudy: the roof cools a little below the air temperature.');
@@ -406,6 +419,7 @@ function renderStory() {
   el.innerHTML = `<div class="storyhead"><b>${fmtLongDay.format(keyToDate(d.key))}</b>
       <a href="#viewer" class="linkbtn" id="storyOpen">Hour by hour →</a></div>
     <p class="verdict${dripping ? ' drip' : ''}">${head}</p>
+    ${film ? `<p class="verdict film">Damp film on the ramp ${film}.</p>` : ''}
     <ul>${why.map((w) => `<li>${w}</li>`).join('')}</ul>`;
 }
 
@@ -614,19 +628,22 @@ function renderChart() {
     const what = `${o.dripping ? 'dripping' : 'not dripping'}${o.wet != null ? `, ramp ${o.wet}/10` : ''}`;
     return `<path d="M${xs - 5} 0 L${xs + 5} 0 L${xs} 8 Z" fill="${col}" stroke="#fff" stroke-width="0.8"><title>You logged: ${what}</title></path>`;
   }).join('');
+  // damp film on the ramp deck: a band along the bottom of the chart
+  const filmBand = arr.filter(rampFilm).map((sm) => `<rect x="${x(sm.slot).toFixed(1)}" y="${bottom - 6}" width="${(x(sm.slot + 1) - x(sm.slot) + 0.3).toFixed(1)}" height="6" fill="${FILM_COL}"></rect>`).join('');
   const handle = `<line x1="${cx}" y1="0" x2="${cx}" y2="${bottom}" stroke="#14181C" stroke-width="1.5"></line>
     <rect x="${cx - 5}" y="${bottom - 2}" width="10" height="13" rx="3" fill="#14181C"></rect>
     <line x1="${cx - 1.5}" y1="${bottom + 1}" x2="${cx - 1.5}" y2="${bottom + 8}" stroke="#fff"></line><line x1="${cx + 1.5}" y1="${bottom + 1}" x2="${cx + 1.5}" y2="${bottom + 8}" stroke="#fff"></line>`;
   $('chart').innerHTML = `<div class="chartpanel"><div class="charttitle">Dripping</div>
     <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Dripping from the beams for the selected day, grams per hour">
       <line x1="${x(0)}" y1="${bottom}" x2="${x(144)}" y2="${bottom}" stroke="#E2E6EA"></line>
-      ${ticksX}${area}${refs}${obs}${handle}${axisL}</svg>
-    <div class="keys"><span><i class="sq" style="background:${DRIP_FILL}"></i>Dripping, g/h</span><span><i class="sw" style="border-top:1px dashed #6B7280;height:0"></i>Low ≈ a couple of drops/min · Medium ≈ a steady few · High ≈ heavy (as on 22 Nov)</span></div></div>`;
+      ${ticksX}${area}${filmBand}${refs}${obs}${handle}${axisL}</svg>
+    <div class="keys"><span><i class="sq" style="background:${DRIP_FILL}"></i>Dripping, g/h</span><span><i class="sq" style="background:${FILM_COL}"></i>Damp film on the ramp</span><span><i class="sw" style="border-top:1px dashed #6B7280;height:0"></i>Low ≈ a couple of drops/min · Medium ≈ a steady few · High ≈ heavy (as on 22 Nov)</span></div></div>`;
   $('chartClimate').innerHTML = linePanel('Temperature', '°C', [
       { v: (sm) => sm.To, color: '#9CA3AF', w: 1.5, label: 'Outside' },
       { v: (sm) => sm.Ti, color: '#0F766E', label: 'Inside air' },
       { v: (sm) => sm.roofI, color: '#64748B', label: 'Roof (inner skin)' },
       { v: (sm) => sm.truss, color: '#B45309', label: 'Steel' },
+      { v: (sm) => sm.ramp, color: '#8B5E34', label: 'Ramp deck' },
       { v: (sm) => sm.Tdi, color: '#1D4ED8', dash: '5 4', label: 'Dew point inside' },
     ])
     + linePanel('Humidity', '%', [
@@ -667,7 +684,7 @@ function renderForecast() {
     const nObs = state.obs.filter((o) => localParts(o.t).key === d.key).length;
     return `<button class="dayrow${d.key === todayKey ? ' today' : ''}${d.key < todayKey ? ' past' : ''}${i === state.dayIdx ? ' sel' : ''}" data-day="${i}" aria-pressed="${i === state.dayIdx}">
       <div class="d"><b>${fmtDay.format(keyToDate(d.key))}</b><small>${fmtDate.format(keyToDate(d.key))}</small>${d.key < todayKey ? '<small class="tag">past</small>' : d.key === todayKey ? '<small class="tag now">today</small>' : ''}</div>
-      <div class="mid"><div class="strip" aria-hidden="true">${strip}</div><small>${nightReason(s)}${nObs ? ` · ${nObs} observation${nObs > 1 ? 's' : ''}` : ''}${s && !s.complete ? ' · partial day' : ''}</small></div>
+      <div class="mid"><div class="strip" aria-hidden="true">${strip}</div><small>${filmWin(d) ? `<span class="film">Ramp damp ${filmWin(d)}</span> · ` : ''}${nightReason(s)}${nObs ? ` · ${nObs} observation${nObs > 1 ? 's' : ''}` : ''}${s && !s.complete ? ' · partial day' : ''}</small></div>
       <div class="r"><b style="color:${riskCol}">${s ? (yes ? 'Drips' : 'No drips') : '–'}</b><small>${amount}</small></div></button>`;
   }).join('');
 }
@@ -1047,7 +1064,7 @@ function bind() {
 
 async function initViewer() {
   try {
-    const { Viewer } = await import('./viewer3d.js?v=20261129162732');
+    const { Viewer } = await import('./viewer3d.js?v=20261129163028');
     state.viewer = new Viewer($('three'), {
       onPick: () => {},
     });

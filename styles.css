@@ -374,3 +374,5 @@ nav.bottom a { font-size: 11px; }
 .dayrow.sel { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue) inset; background: #F5F8FF; }
 @media (min-width: 1000px) { .card.story { margin-left: 0; margin-right: 0; } }
 .card.story:empty { display: none; }
+.story .verdict.film { color: #0F766E; margin-top: 0; }
+.dayrow .mid small .film { color: #0F766E; font-weight: 600; }
