@@ -1,7 +1,7 @@
-import { DEFAULTS, SHEETS, LOG_URL, deepMerge } from './config.js?v=20261130122223';
-import { simulate } from './model.js?v=20261130122223';
-import { getWeather, cachedWeather, fetchEnsemble } from './weather.js?v=20261130122223';
-import { pSat } from './physics.js?v=20261130122223';
+import { DEFAULTS, SHEETS, LOG_URL, deepMerge } from './config.js?v=20261130122601';
+import { simulate } from './model.js?v=20261130122601';
+import { getWeather, cachedWeather, fetchEnsemble } from './weather.js?v=20261130122601';
+import { pSat } from './physics.js?v=20261130122601';
 
 const TZ = 'Europe/Amsterdam';
 const CFG_KEY = 'condens.cfg.v3';   // v3: only the user's own changes are stored
@@ -281,7 +281,23 @@ function runSoon() { clearTimeout(runTimer); runTimer = setTimeout(run, 250); }
 // Result: per 10-min sample the 10/25/50/75/90 % values (bands in the charts) and per day the share of
 // scenarios that drip or give a damp ramp (the percentages). Capped at 5-95 %: the model itself is not perfect.
 const ENS_COUNT = 20, ENS_REFRESH_MS = 3 * 3600e3, ENS_RERUN_MS = 60 * 60e3;
-state.ens = null;            // { stats: Map(t -> {...}), days: Map(key -> {pDrip, pFilm, n}), ranAt }
+// the last result is saved on the device, so the bands and "% sure" show at once on the next visit;
+// a fresh run follows in the background when it is over an hour old. Older than 12 h or another app build: not used.
+const ENS_KEY = 'condens-ens', ENS_MAX_AGE = 12 * 3600e3, ENS_VER = new URL(import.meta.url).search || 'dev';
+const r2 = (v) => (Number.isFinite(v) ? Math.round(v * 100) / 100 : null);
+function saveEns(e) {
+  saveJSON(ENS_KEY, { ver: ENS_VER, ranAt: e.ranAt, n: e.n,
+    stats: [...e.stats].map(([t, v]) => [t, Object.fromEntries(Object.entries(v).map(([k, a]) => [k, Array.isArray(a) ? a.map(r2) : r2(a)]))]),
+    days: [...e.days] });
+}
+function loadEns() {
+  const o = loadJSON(ENS_KEY, null);
+  if (!o || o.ver !== ENS_VER || !(Date.now() - o.ranAt < ENS_MAX_AGE)) return null;
+  const nan = (v) => (v == null ? NaN : v);
+  return { ranAt: o.ranAt, n: o.n, days: new Map(o.days),
+    stats: new Map(o.stats.map(([t, v]) => [t, Object.fromEntries(Object.entries(v).map(([k, a]) => [k, Array.isArray(a) ? a.map(nan) : nan(a)]))])) };
+}
+state.ens = loadEns();       // { stats: Map(t -> {...}), days: Map(key -> {pDrip, pFilm, n}), ranAt }
 let ensBusy = false, ensData = null;
 const quant = (arr, q) => { const a = arr.filter(Number.isFinite).sort((x, y) => x - y); if (!a.length) return NaN; const i = (a.length - 1) * q; const lo = Math.floor(i); return a[lo] + (a[Math.min(a.length - 1, lo + 1)] - a[lo]) * (i - lo); };
 const Q5 = (arr) => [0.1, 0.25, 0.5, 0.75, 0.9].map((q) => quant(arr, q));
@@ -289,7 +305,7 @@ const capP = (p) => Math.max(0.05, Math.min(0.95, p));
 
 async function runEnsemble(force = false) {
   if (ensBusy || !state.snapshot || !window.Worker) return;
-  if (!force && state.ens && Date.now() - state.ens.ranAt < ENS_RERUN_MS && (ensData && Date.now() - ensData.fetched < ENS_REFRESH_MS)) return;
+  if (!force && state.ens && Date.now() - state.ens.ranAt < ENS_RERUN_MS && (!ensData || Date.now() - ensData.fetched < ENS_REFRESH_MS)) { renderEnsStatus(null); return; }
   ensBusy = true;
   try {
     if (!ensData || Date.now() - ensData.fetched > ENS_REFRESH_MS) {
@@ -315,7 +331,7 @@ async function runEnsemble(force = false) {
       wk.onerror = () => { wk.terminate(); resolve(); };
       wk.postMessage({ jobs, cfg: state.cfg, initState, t0 });
     })));
-    if (results.length >= 5) state.ens = summariseEns(results);
+    if (results.length >= 5) { state.ens = summariseEns(results); saveEns(state.ens); }
   } catch (e) {
     console.warn('certainty not available', e);
   } finally {
@@ -349,7 +365,7 @@ function renderEnsStatus(done) {
   const el = $('ensStatus');
   if (!el) return;
   el.textContent = done == null ? (state.ens ? `Certainty from ${state.ens.n} weather scenarios (ECMWF ensemble) · updated ${fmtTime.format(new Date(state.ens.ranAt))}` : '')
-    : `Calculating certainty… ${done}/${ENS_COUNT} weather scenarios`;
+    : `${state.ens ? 'Updating' : 'Calculating'} certainty… ${done}/${ENS_COUNT} weather scenarios`;
 }
 const pct = (p) => `${Math.round(capP(p) * 100)} %`;
 const ensDay = (key) => state.ens?.days.get(key) ?? null;
@@ -1234,7 +1250,7 @@ function bind() {
 
 async function initViewer() {
   try {
-    const { Viewer } = await import('./viewer3d.js?v=20261130122223');
+    const { Viewer } = await import('./viewer3d.js?v=20261130122601');
     state.viewer = new Viewer($('three'), {
       onPick: () => {},
     });

@@ -5,8 +5,8 @@
 //   - how much sky the roof sees: 0.8-1.0
 //   - water the rusty steel holds before it drips: 0.05-0.15 kg/m2
 //   - wind shelter of the space: 0.35-0.65
-import { simulate } from './model.js?v=20261130122223';
-import { deepMerge } from './config.js?v=20261130122223';
+import { simulate } from './model.js?v=20261130122601';
+import { deepMerge } from './config.js?v=20261130122601';
 
 function rng(seed) {                       // small seeded random generator (mulberry32): same draws every run
   let a = seed >>> 0;
