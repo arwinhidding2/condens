@@ -1,7 +1,7 @@
-import { DEFAULTS, SHEETS, LOG_URL, deepMerge } from './config.js?v=20261130043753';
-import { simulate } from './model.js?v=20261130043753';
-import { getWeather, cachedWeather, fetchEnsemble } from './weather.js?v=20261130043753';
-import { pSat } from './physics.js?v=20261130043753';
+import { DEFAULTS, SHEETS, LOG_URL, deepMerge } from './config.js?v=20261130122029';
+import { simulate } from './model.js?v=20261130122029';
+import { getWeather, cachedWeather, fetchEnsemble } from './weather.js?v=20261130122029';
+import { pSat } from './physics.js?v=20261130122029';
 
 const TZ = 'Europe/Amsterdam';
 const CFG_KEY = 'condens.cfg.v3';   // v3: only the user's own changes are stored
@@ -714,6 +714,16 @@ function timeTicks(x, yTop, yBottom, yText, size) {
   return out;
 }
 
+/** Red vertical line at the current time, only on today's chart. */
+const NOW_COL = '#DC2626';
+function nowLine(d, x, yTop, yBottom, label = true) {
+  const p = localParts(Date.now());
+  if (!d || d.key !== p.key) return '';
+  const xn = x(p.hour * 6 + p.minute / 10).toFixed(1);
+  return `<line x1="${xn}" y1="${yTop}" x2="${xn}" y2="${yBottom}" stroke="${NOW_COL}" stroke-width="1.5"><title>Now</title></line>`
+    + (label ? `<text x="${(+xn + 3).toFixed(1)}" y="${yTop + 9}" font-size="9.5" font-weight="600" fill="${NOW_COL}">now</text>` : '');
+}
+
 /** Flat dripping graph for the 3D tab: same time axis as the Forecast charts, with the draggable time bar. */
 function renderMiniChart() {
   const d = state.days[state.dayIdx];
@@ -731,7 +741,7 @@ function renderMiniChart() {
   const cx = x(state.slot);
   const ticks = timeTicks(x, top, bottom, H - 3, 8.5);
   $('chart3d').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Dripping for the selected day; drag to choose the time">
-    <line x1="${x(0)}" y1="${bottom}" x2="${x(144)}" y2="${bottom}" stroke="#E2E6EA"></line>${ticks}${area}${high}
+    <line x1="${x(0)}" y1="${bottom}" x2="${x(144)}" y2="${bottom}" stroke="#E2E6EA"></line>${ticks}${area}${high}${nowLine(d, x, 0, bottom, false)}
     <text x="2" y="${top + 8}" font-size="10" fill="${DRIP_FILL}">drips</text>
     <line x1="${cx}" y1="0" x2="${cx}" y2="${bottom}" stroke="#14181C" stroke-width="1.5"></line>
     <rect x="${cx - 5}" y="${bottom - 2}" width="10" height="12" rx="3" fill="#14181C"></rect></svg>`;
@@ -787,7 +797,7 @@ function renderChart() {
   $('chart').innerHTML = `<div class="chartpanel"><div class="charttitle">Dripping</div>
     <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Dripping from the beams for the selected day, grams per hour">
       <line x1="${x(0)}" y1="${bottom}" x2="${x(144)}" y2="${bottom}" stroke="#E2E6EA"></line>
-      ${ticksX}${bands}${area}${filmBand}${refs}${obs}${handle}${axisL}</svg>
+      ${ticksX}${bands}${area}${filmBand}${refs}${obs}${nowLine(d, x, 0, bottom)}${handle}${axisL}</svg>
     <div class="keys"><span><i class="sq" style="background:${DRIP_FILL}"></i>Dripping, g/h</span>${ensArr.length ? '<span><i class="sq" style="background:#93C5FD"></i>likely range</span><span><i class="sq" style="background:#DBEAFE"></i>possible range</span>' : ''}<span><i class="sq" style="background:${FILM_COL}"></i>Damp film on the ramp</span><span><i class="sw" style="border-top:1px dashed #6B7280;height:0"></i>Low ≈ a couple of drops/min · Medium ≈ a steady few · High ≈ heavy (as on 22 Nov)</span></div></div>`;
   $('chartClimate').innerHTML = linePanel('Temperature', '°C', [
       { v: (sm) => sm.To, color: '#9CA3AF', w: 1.5, label: 'Outside' },
@@ -824,7 +834,7 @@ function renderChart() {
     const keys = series.map((sr) => `<span><i class="sw" style="${sr.dash ? `border-top:2px dashed ${sr.color};height:0` : `background:${sr.color}`}"></i>${sr.label}</span>`).join('');
     return `<div class="chartpanel"><div class="charttitle">${title}</div>
       <svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="${title} for the selected day">
-        ${tk}<line x1="${x(0)}" y1="${b0}" x2="${x(144)}" y2="${b0}" stroke="#E2E6EA"></line>${shades}${lines}${bar}${axis}</svg>
+        ${tk}<line x1="${x(0)}" y1="${b0}" x2="${x(144)}" y2="${b0}" stroke="#E2E6EA"></line>${shades}${lines}${nowLine(d, x, 0, b0, false)}${bar}${axis}</svg>
       <div class="keys">${keys}</div></div>`;
   }
 }
@@ -1224,7 +1234,7 @@ function bind() {
 
 async function initViewer() {
   try {
-    const { Viewer } = await import('./viewer3d.js?v=20261130043753');
+    const { Viewer } = await import('./viewer3d.js?v=20261130122029');
     state.viewer = new Viewer($('three'), {
       onPick: () => {},
     });
