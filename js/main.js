@@ -1,7 +1,7 @@
-import { DEFAULTS, SHEETS, LOG_URL, deepMerge } from './config.js?v=20261130122029';
-import { simulate } from './model.js?v=20261130122029';
-import { getWeather, cachedWeather, fetchEnsemble } from './weather.js?v=20261130122029';
-import { pSat } from './physics.js?v=20261130122029';
+import { DEFAULTS, SHEETS, LOG_URL, deepMerge } from './config.js?v=20261130122223';
+import { simulate } from './model.js?v=20261130122223';
+import { getWeather, cachedWeather, fetchEnsemble } from './weather.js?v=20261130122223';
+import { pSat } from './physics.js?v=20261130122223';
 
 const TZ = 'Europe/Amsterdam';
 const CFG_KEY = 'condens.cfg.v3';   // v3: only the user's own changes are stored
@@ -798,7 +798,7 @@ function renderChart() {
     <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Dripping from the beams for the selected day, grams per hour">
       <line x1="${x(0)}" y1="${bottom}" x2="${x(144)}" y2="${bottom}" stroke="#E2E6EA"></line>
       ${ticksX}${bands}${area}${filmBand}${refs}${obs}${nowLine(d, x, 0, bottom)}${handle}${axisL}</svg>
-    <div class="keys"><span><i class="sq" style="background:${DRIP_FILL}"></i>Dripping, g/h</span>${ensArr.length ? '<span><i class="sq" style="background:#93C5FD"></i>likely range</span><span><i class="sq" style="background:#DBEAFE"></i>possible range</span>' : ''}<span><i class="sq" style="background:${FILM_COL}"></i>Damp film on the ramp</span><span><i class="sw" style="border-top:1px dashed #6B7280;height:0"></i>Low ≈ a couple of drops/min · Medium ≈ a steady few · High ≈ heavy (as on 22 Nov)</span></div></div>`;
+    <div class="keys"><span><i class="sq" style="background:${DRIP_FILL}"></i>Predicted dripping, g/h</span>${ensArr.length ? '<span><i class="sq" style="background:#93C5FD"></i>likely range</span><span><i class="sq" style="background:#DBEAFE"></i>possible range</span>' : ''}<span><i class="sq" style="background:${FILM_COL}"></i>Damp film on the ramp</span><span><i class="sw" style="border-top:1px dashed #6B7280;height:0"></i>Low ≈ a couple of drops/min · Medium ≈ a steady few · High ≈ heavy (as on 22 Nov)</span></div></div>`;
   $('chartClimate').innerHTML = linePanel('Temperature', '°C', [
       { v: (sm) => sm.To, color: '#9CA3AF', w: 1.5, label: 'Outside' },
       { v: (sm) => sm.Ti, color: '#0F766E', label: 'Inside air' },
@@ -1234,7 +1234,7 @@ function bind() {
 
 async function initViewer() {
   try {
-    const { Viewer } = await import('./viewer3d.js?v=20261130122029');
+    const { Viewer } = await import('./viewer3d.js?v=20261130122223');
     state.viewer = new Viewer($('three'), {
       onPick: () => {},
     });

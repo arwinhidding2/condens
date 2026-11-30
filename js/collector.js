@@ -4,7 +4,7 @@
 // long-wave). Used to check that chain against measured dew yields
 // (Jacobs et al. 2008, Wageningen) and the Beysens (2016) dew formula.
 
-import { pSat, xFromPv, xSat, skyTemp, hWind, betaX, lw, L_V } from './physics.js?v=20261130122029';
+import { pSat, xFromPv, xSat, skyTemp, hWind, betaX, lw, L_V } from './physics.js?v=20261130122223';
 
 export const COLLECTOR_DEFAULTS = {
   tiltDeg: 30,          // Jacobs 2008 planar collector
