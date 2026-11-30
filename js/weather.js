@@ -117,3 +117,36 @@ export async function fetchKnmi(start, end, station = 344) {
   }
   return out;
 }
+
+/**
+ * ECMWF ensemble forecast (51 scenarios, 0.25°) from Open-Meteo: the weather run many times from slightly
+ * different starting points. Their spread is the weather uncertainty. Returns up to `count` scenarios
+ * (control + evenly picked members), each an array of hourly records like fetchWeather's.
+ * Visibility is not in the ensemble: it is taken from `visByT` (the normal forecast) where available.
+ */
+export async function fetchEnsemble(lat, lon, { days = 8, count = 20, visByT = new Map() } = {}) {
+  const vars = ['temperature_2m', 'dew_point_2m', 'cloud_cover', 'wind_speed_10m', 'shortwave_radiation', 'precipitation', 'surface_pressure'];
+  const url = new URL('https://ensemble-api.open-meteo.com/v1/ensemble');
+  url.search = new URLSearchParams({
+    latitude: lat.toFixed(2), longitude: lon.toFixed(2), hourly: vars.join(','), models: 'ecmwf_ifs025',
+    past_days: '1', forecast_days: String(days), wind_speed_unit: 'ms', timezone: 'GMT', timeformat: 'unixtime',
+  }).toString();
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Ensemble ${res.status}`);
+  const h = (await res.json()).hourly;
+  const ids = Object.keys(h).filter((k) => /^temperature_2m(_member\d+)?$/.test(k)).map((k) => k.replace('temperature_2m', ''));
+  const step = Math.max(1, ids.length / count);
+  const pick = [...new Set(Array.from({ length: Math.min(count, ids.length) }, (_, i) => ids[Math.floor(i * step)]))];
+  return {
+    fetched: Date.now(),
+    members: pick.map((m) => h.time.map((ts, i) => {
+      const t = ts * 1000;
+      const cloud = h[`cloud_cover${m}`][i];
+      return {
+        t, T: h[`temperature_2m${m}`][i], Td: h[`dew_point_2m${m}`][i], wind: h[`wind_speed_10m${m}`][i],
+        cloud, cloudLow: cloud, ghi: h[`shortwave_radiation${m}`][i], precip: h[`precipitation${m}`][i],
+        p: h[`surface_pressure${m}`][i], vis: visByT.get(t),
+      };
+    }).filter((r) => r.T != null && r.Td != null)),
+  };
+}

@@ -1,7 +1,7 @@
-import { DEFAULTS, SHEETS, LOG_URL, deepMerge } from './config.js?v=20261129163214';
-import { simulate } from './model.js?v=20261129163214';
-import { getWeather, cachedWeather } from './weather.js?v=20261129163214';
-import { pSat } from './physics.js?v=20261129163214';
+import { DEFAULTS, SHEETS, LOG_URL, deepMerge } from './config.js?v=20261130043253';
+import { simulate } from './model.js?v=20261130043253';
+import { getWeather, cachedWeather, fetchEnsemble } from './weather.js?v=20261130043253';
+import { pSat } from './physics.js?v=20261130043253';
 
 const TZ = 'Europe/Amsterdam';
 const CFG_KEY = 'condens.cfg.v3';   // v3: only the user's own changes are stored
@@ -230,7 +230,11 @@ function run() {
   if (!state.weather?.records?.length) return;
   const t0 = performance.now();
   try {
-    state.result = simulate(state.weather.records, state.cfg);
+    // copy the model state at the start of today: the weather scenarios start from there
+    const todayKey0 = localParts(Date.now()).key;
+    const tStartToday = state.weather.records.find((r) => localParts(r.t).key === todayKey0)?.t ?? null;
+    state.result = simulate(state.weather.records, state.cfg, { snapshotAt: tStartToday });
+    state.snapshot = state.result.snapshot ? { t0: tStartToday, s: state.result.snapshot.s } : null;
   } catch (e) {
     toast(`Model error: ${e.message}`);
     return;
@@ -260,6 +264,7 @@ function run() {
   }
   state.dayIdx = Math.min(state.dayIdx, state.days.length - 1);
   renderAll();
+  setTimeout(() => runEnsemble(), 50);
 }
 
 function shiftKey(key, days) {
@@ -270,6 +275,85 @@ function shiftKey(key, days) {
 
 let runTimer;
 function runSoon() { clearTimeout(runTimer); runTimer = setTimeout(run, 250); }
+
+// ---------------------------------------------------------------- certainty: weather scenarios
+// 20 ECMWF ensemble members, each with its own draw of the uncertain site inputs, run in background workers.
+// Result: per 10-min sample the 10/25/50/75/90 % values (bands in the charts) and per day the share of
+// scenarios that drip or give a damp ramp (the percentages). Capped at 5-95 %: the model itself is not perfect.
+const ENS_COUNT = 20, ENS_REFRESH_MS = 3 * 3600e3, ENS_RERUN_MS = 60 * 60e3;
+state.ens = null;            // { stats: Map(t -> {...}), days: Map(key -> {pDrip, pFilm, n}), ranAt }
+let ensBusy = false, ensData = null;
+const quant = (arr, q) => { const a = arr.filter(Number.isFinite).sort((x, y) => x - y); if (!a.length) return NaN; const i = (a.length - 1) * q; const lo = Math.floor(i); return a[lo] + (a[Math.min(a.length - 1, lo + 1)] - a[lo]) * (i - lo); };
+const Q5 = (arr) => [0.1, 0.25, 0.5, 0.75, 0.9].map((q) => quant(arr, q));
+const capP = (p) => Math.max(0.05, Math.min(0.95, p));
+
+async function runEnsemble(force = false) {
+  if (ensBusy || !state.snapshot || !window.Worker) return;
+  if (!force && state.ens && Date.now() - state.ens.ranAt < ENS_RERUN_MS && (ensData && Date.now() - ensData.fetched < ENS_REFRESH_MS)) return;
+  ensBusy = true;
+  try {
+    if (!ensData || Date.now() - ensData.fetched > ENS_REFRESH_MS) {
+      const visByT = new Map(state.weather.records.map((r) => [r.t, r.vis]));
+      const { lat, lon } = state.cfg.site;
+      ensData = await fetchEnsemble(lat, lon, { days: 8, count: ENS_COUNT, visByT });
+    }
+    const { t0, s: initState } = state.snapshot;
+    const nW = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
+    const results = [];
+    let done = 0;
+    renderEnsStatus(0);
+    const workerUrl = new URL(`./ensemble-worker.js${new URL(import.meta.url).search}`, import.meta.url);
+    await Promise.all(Array.from({ length: nW }, (_, w) => new Promise((resolve) => {
+      const jobs = ensData.members.map((weather, idx) => ({ idx, weather })).filter((j) => j.idx % nW === w);
+      if (!jobs.length) return resolve();
+      const wk = new Worker(workerUrl, { type: 'module' });
+      wk.onmessage = (e) => {
+        if (e.data.done) { wk.terminate(); resolve(); return; }
+        if (e.data.out) results.push(e.data.out);
+        renderEnsStatus(++done);
+      };
+      wk.onerror = () => { wk.terminate(); resolve(); };
+      wk.postMessage({ jobs, cfg: state.cfg, initState, t0 });
+    })));
+    if (results.length >= 5) state.ens = summariseEns(results);
+  } catch (e) {
+    console.warn('certainty not available', e);
+  } finally {
+    ensBusy = false;
+    renderEnsStatus(null);
+    renderAll();
+  }
+}
+
+function summariseEns(results) {
+  const stats = new Map();
+  const n = results.length;
+  const len = Math.min(...results.map((r) => r.t.length));
+  const dayDrip = new Map(), dayFilm = new Map();
+  for (let i = 0; i < len; i++) {
+    const t = results[0].t[i];
+    const col = (k) => results.map((r) => r[k][i]);
+    const drip = col('drip');
+    stats.set(t, { drip: Q5(drip), roofI: Q5(col('roofI')), Tdi: Q5(col('Tdi')), rhi: Q5(col('rhi')), ramp: Q5(col('ramp')),
+      pDrip: drip.filter((v) => v > 0.5).length / n, pFilm: col('film').filter((v) => v > FILM_G).length / n });
+    const key = localParts(t).key;
+    if (!dayDrip.has(key)) { dayDrip.set(key, new Array(n).fill(0)); dayFilm.set(key, new Array(n).fill(false)); }
+    results.forEach((r, m) => { dayDrip.get(key)[m] += r.drip[i] / 6; if (r.film[i] > FILM_G) dayFilm.get(key)[m] = true; });
+  }
+  const days = new Map();
+  for (const [key, g] of dayDrip) days.set(key, { pDrip: g.filter((v) => v > 5).length / n, pFilm: dayFilm.get(key).filter(Boolean).length / n, n });
+  return { stats, days, ranAt: Date.now(), n };
+}
+
+function renderEnsStatus(done) {
+  const el = $('ensStatus');
+  if (!el) return;
+  el.textContent = done == null ? (state.ens ? `Certainty from ${state.ens.n} weather scenarios (ECMWF ensemble) · updated ${fmtTime.format(new Date(state.ens.ranAt))}` : '')
+    : `Calculating certainty… ${done}/${ENS_COUNT} weather scenarios`;
+}
+const pct = (p) => `${Math.round(capP(p) * 100)} %`;
+const ensDay = (key) => state.ens?.days.get(key) ?? null;
+
 
 /** Fetch new weather and recompute every 10 minutes while the page is open (and on coming back to it). */
 const AUTO_REFRESH_MS = 10 * 60e3;
@@ -339,6 +423,36 @@ const dripsOn = (s) => !!s && s.dripTotalG > 5 && s.firstDripSlot != null;   // 
 const FILM_G = 2;   // g/m2 condensed on the ramp deck itself: a thin damp film (slippery), separate from drips
 const rampFilm = (sm) => (sm.Wramp ?? 0) > FILM_G;
 const filmWin = (day) => dripWin(day, rampFilm);
+
+/**
+ * The verdict for a day. With the weather scenarios available, the majority decides (drips if at least half of
+ * them drip), and "sure" is the share that agrees. Without them: the main forecast, no certainty.
+ */
+function verdict(d) {
+  const det = dripsOn(d?.summary);
+  const e = ensDay(d?.key);
+  const detFilm = filmWin(d);
+  if (!e) return { drip: det, sure: null, win: det ? dripWin(d) : '', film: !!detFilm, filmWin: detFilm, filmSure: null, states: d?.summary?.states ?? [], det };
+  const st = (sm) => state.ens.stats.get(sm.t);
+  const drip = e.pDrip >= 0.5, film = e.pFilm >= 0.5;
+  // times: where at least half the scenarios drip; if they agree on the day but not on the hour, the likeliest hours
+  const maxP = Math.max(0, ...(d.samples ?? []).map((sm) => st(sm)?.pDrip ?? 0));
+  const thr = Math.min(0.5, maxP * 0.6);
+  const onDrip = (sm) => (st(sm)?.pDrip ?? 0) >= thr && thr > 0;
+  const maxF = Math.max(0, ...(d.samples ?? []).map((sm) => st(sm)?.pFilm ?? 0));
+  const onFilm = (sm) => (st(sm)?.pFilm ?? 0) >= Math.min(0.5, maxF * 0.6) && maxF > 0;
+  const states = (d.summary?.states ?? []).map((x, h) => {
+    const hs = d.samples.filter((sm) => sm.hour === h);
+    if (drip && hs.some(onDrip)) return 'drip';
+    return x === 'drip' ? 'wet' : x;
+  });
+  return {
+    drip, sure: drip ? e.pDrip : 1 - e.pDrip, win: drip ? dripWin(d, onDrip) : '',
+    film, filmWin: film ? (detFilm || dripWin(d, onFilm)) : '', filmSure: film ? e.pFilm : 1 - e.pFilm,
+    states, det, pDrip: e.pDrip, n: e.n,
+  };
+}
+const sureTxt = (p) => `${Math.round(capP(p) * 100)} % sure`;
 function dripWin(day, on = (sm) => sm.dripTotal > 0.5) {
   const runs = [];
   let start = null, last = null;
@@ -361,7 +475,8 @@ function renderStory() {
   const d = state.days[state.dayIdx];
   if (!el || !d) return;
   const S = d.samples;
-  const dripping = dripsOn(d.summary);
+  const V = verdict(d);
+  const dripping = V.drip;
   const wetS = S.filter((sm) => sm.Wroof > 2 || sm.Wtruss > 2);
   // the moments that matter: the dripping, else the wet spell, else the night (00-08)
   const drip = S.filter((sm) => sm.dripTotal > 0.5);
@@ -372,12 +487,15 @@ function renderStory() {
   const run = (arr) => arr.length ? `${slotTime(arr[0].slot)}–${slotTime(Math.min(144, arr[arr.length - 1].slot + 1))}` : '';
 
   let head;
-  if (dripping) head = `Dripping expected ${dripWin(d)}.`;
+  if (dripping) head = `Dripping expected${V.win ? ` ${V.win}` : ''}.`;
   else if (wetS.length) head = `The roof is wet inside ${run(wetS)}, but it should not drip.`;
   else head = 'Dry: no condensation expected.';
 
-  const film = filmWin(d);
+  const film = V.film ? V.filmWin : '';
   const why = [];
+  if (V.sure != null && V.det !== V.drip) why.push(V.drip
+    ? `The main forecast keeps it just dry, but ${Math.round(V.pDrip * V.n)} of the ${V.n} weather scenarios drip: the air is only slightly too humid in most of them.`
+    : `The main forecast drips, but only ${Math.round(V.pDrip * V.n)} of the ${V.n} weather scenarios do: it is close to the line.`);
   const T = mean((sm) => sm.To), Td = mean((sm) => sm.Tdo), RH = mean(rh), cloud = mean((sm) => sm.cloud ?? 0), wind = mean((sm) => sm.wind ?? 0);
   why.push(`Outside it is about ${r0(T)} °C with ${RH.toFixed(0)} % relative humidity (dew point ${r0(Td)} °C)${RH >= 92 ? ': the air is almost saturated' : RH < 75 ? ': fairly dry air' : ''}.`);
   const roofGap = mean((sm) => sm.Tdi - sm.roofI);
@@ -420,6 +538,7 @@ function renderStory() {
       <a href="#viewer" class="linkbtn" id="storyOpen">Hour by hour →</a></div>
     <p class="verdict${dripping ? ' drip' : ''}">${head}</p>
     ${film ? `<p class="verdict film">Damp film on the ramp ${film}.</p>` : ''}
+    ${V.sure != null ? `<p class="chance"><b>${dripping ? 'Drips' : 'No drips'}: ${sureTxt(V.sure)}</b> · ${film ? 'damp ramp' : 'no damp ramp'}: ${sureTxt(V.filmSure)} <small>(${Math.round(V.pDrip * V.n)} of ${V.n} weather scenarios drip)</small></p>` : ''}
     <ul>${why.map((w) => `<li>${w}</li>`).join('')}</ul>`;
 }
 
@@ -449,7 +568,7 @@ function renderDayChips() {
   const todayKey = localParts(Date.now()).key;
   $('daychips').innerHTML = state.days.map((d, i) => {
     const r = d.summary?.risk;
-    const mark = dripsOn(d.summary) ? C.drip : null;   // dark red dot = drips that day
+    const mark = verdict(d).drip ? C.drip : null;   // dark red dot = drips that day
     const cls = `daychip${i === state.dayIdx ? ' on' : ''}${d.key === todayKey ? ' today' : ''}`;
     return `<button class="${cls}" data-day="${i}"${d.key === todayKey ? ' aria-current="date"' : ''}>${fmtDay.format(keyToDate(d.key))} ${fmtDate.format(keyToDate(d.key))}${mark ? `<i class="mark" style="background:${mark}"></i>` : ''}</button>`;
   }).join('');
@@ -473,8 +592,9 @@ function durText(slots) {
 /** Predicted drying for a day summary: when drips stop, when the ramp and the roof/steel are dry again. */
 const dryAt = (slot) => (slot >= 108 ? 'still wet at 18:00' : `≈ ${slotTime(slot)}`);
 function dryingText(day) {
-  if (!dripsOn(day?.summary)) return 'No dripping this day';
-  return `Dripping ${dripWin(day)}`;
+  const V = verdict(day);
+  if (!V.drip) return `No dripping this day${V.sure != null ? ` (${sureTxt(V.sure)})` : ''}`;
+  return `Dripping ${V.win}${V.sure != null ? ` (${sureTxt(V.sure)})` : ''}`;
 }
 
 /** First moment after the selected time with water landing on the ground. */
@@ -609,7 +729,11 @@ function renderChart() {
   const ground = (sm) => sm.dripTotal ?? 0;   // g/h dripping
   // one scale for all days, so the end of one day lines up with the start of the next
   // top of the chart just above the higher of: the day's peak dripping, or the High reference line
-  const gMax = Math.max(...arr.map(ground), DRIP_LEVELS.at(-1)[1]) * 1.08;
+  const ensAt = (sm) => state.ens?.stats.get(sm.t);
+  // scale: the main forecast, the High line and the scenario band, but one wild scenario may not squash the rest
+  const mainTop = Math.max(...arr.map(ground), DRIP_LEVELS.at(-1)[1]);
+  const bandTop = Math.max(0, ...arr.map((sm) => ensAt(sm)?.drip[4] ?? 0));
+  const gMax = Math.max(mainTop, Math.min(3 * mainTop, bandTop)) * 1.08;
   const H = 150, top = 6, bottom = H - 18;
   const yG = (v) => bottom - (v / gMax) * (bottom - top);
   const pts = arr.map((sm) => `${x(sm.slot).toFixed(1)},${yG(Math.min(ground(sm), gMax)).toFixed(1)}`);
@@ -617,7 +741,11 @@ function renderChart() {
   const refs = DRIP_LEVELS.filter(([, v]) => v <= gMax).map(([name, v]) => `<line x1="${x(0)}" y1="${yG(v).toFixed(1)}" x2="${x(144)}" y2="${yG(v).toFixed(1)}" stroke="#6B7280" stroke-width="1" stroke-dasharray="4 3"></line>
     <text x="${(x(144) - 2).toFixed(1)}" y="${(yG(v) - 3).toFixed(1)}" font-size="10" fill="#374151" text-anchor="end">${name}</text>`).join('');
   const clampG = (v) => Math.min(v, gMax);
-  const area = arr.length ? `<path d="M${x(arr[0].slot).toFixed(1)},${bottom} L${pts.join(' L')} L${x(arr[arr.length - 1].slot).toFixed(1)},${bottom} Z" fill="${DRIP_FILL}" fill-opacity="0.9" stroke="${DRIP_FILL}" stroke-width="1"></path>` : '';
+  // certainty: light blue = 8 in 10 scenarios fall inside, darker blue = the middle half; the solid area is the main forecast
+  const ensArr = arr.filter(ensAt);
+  const band = (iLo, iHi, fill) => ensArr.length > 1 ? `<path d="M${ensArr.map((sm) => `${x(sm.slot).toFixed(1)},${yG(Math.min(ensAt(sm).drip[iHi], gMax)).toFixed(1)}`).join(' L')} L${ensArr.slice().reverse().map((sm) => `${x(sm.slot).toFixed(1)},${yG(Math.min(ensAt(sm).drip[iLo], gMax)).toFixed(1)}`).join(' L')} Z" fill="${fill}"></path>` : '';
+  const bands = band(0, 4, '#DBEAFE') + band(1, 3, '#93C5FD');
+  const area = arr.length ? `<path d="M${x(arr[0].slot).toFixed(1)},${bottom} L${pts.join(' L')} L${x(arr[arr.length - 1].slot).toFixed(1)},${bottom} Z" fill="${DRIP_FILL}" fill-opacity="${ensArr.length ? 0.55 : 0.9}" stroke="${DRIP_FILL}" stroke-width="1.2"></path>` : '';
   const fmtMl = (v) => (v >= 1000 ? `${(v / 1000).toFixed(v >= 10000 ? 0 : 1)} L` : `${v < 10 && v % 1 ? v.toFixed(1) : Math.round(v)} ml`);
   const axisL = [0, gMax / 2, gMax].map((v) => `<text x="2" y="${(yG(v) + 3).toFixed(1)}" font-size="10" fill="${DRIP_FILL}">${Math.round(v)} g/h</text>`).join('');
   const ticksX = timeTicks(x, top, bottom, H - 4, 8.5);
@@ -636,28 +764,36 @@ function renderChart() {
   $('chart').innerHTML = `<div class="chartpanel"><div class="charttitle">Dripping</div>
     <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Dripping from the beams for the selected day, grams per hour">
       <line x1="${x(0)}" y1="${bottom}" x2="${x(144)}" y2="${bottom}" stroke="#E2E6EA"></line>
-      ${ticksX}${area}${filmBand}${refs}${obs}${handle}${axisL}</svg>
-    <div class="keys"><span><i class="sq" style="background:${DRIP_FILL}"></i>Dripping, g/h</span><span><i class="sq" style="background:${FILM_COL}"></i>Damp film on the ramp</span><span><i class="sw" style="border-top:1px dashed #6B7280;height:0"></i>Low ≈ a couple of drops/min · Medium ≈ a steady few · High ≈ heavy (as on 22 Nov)</span></div></div>`;
+      ${ticksX}${bands}${area}${filmBand}${refs}${obs}${handle}${axisL}</svg>
+    <div class="keys"><span><i class="sq" style="background:${DRIP_FILL}"></i>Dripping, g/h</span>${ensArr.length ? '<span><i class="sq" style="background:#93C5FD"></i>likely range</span><span><i class="sq" style="background:#DBEAFE"></i>possible range</span>' : ''}<span><i class="sq" style="background:${FILM_COL}"></i>Damp film on the ramp</span><span><i class="sw" style="border-top:1px dashed #6B7280;height:0"></i>Low ≈ a couple of drops/min · Medium ≈ a steady few · High ≈ heavy (as on 22 Nov)</span></div></div>`;
   $('chartClimate').innerHTML = linePanel('Temperature', '°C', [
       { v: (sm) => sm.To, color: '#9CA3AF', w: 1.5, label: 'Outside' },
       { v: (sm) => sm.Ti, color: '#0F766E', label: 'Inside air' },
-      { v: (sm) => sm.roofI, color: '#64748B', label: 'Roof (inner skin)' },
+      { v: (sm) => sm.roofI, color: '#64748B', label: 'Roof (inner skin)', band: 'roofI' },
       { v: (sm) => sm.truss, color: '#B45309', label: 'Steel' },
       { v: (sm) => sm.ramp, color: '#8B5E34', label: 'Ramp deck' },
-      { v: (sm) => sm.Tdi, color: '#1D4ED8', dash: '5 4', label: 'Dew point inside' },
+      { v: (sm) => sm.Tdi, color: '#1D4ED8', dash: '5 4', label: 'Dew point inside', band: 'Tdi' },
     ])
     + linePanel('Humidity', '%', [
       { v: (sm) => Math.min(100, (pSat(sm.Tdo) / pSat(sm.To)) * 100), color: '#9CA3AF', w: 1.5, label: 'Outside' },
-      { v: (sm) => sm.rhi * 100, color: '#0E7490', label: 'Inside' },
+      { v: (sm) => sm.rhi * 100, color: '#0E7490', label: 'Inside', band: 'rhi', scale: 100 },
     ], { lo: 40, hi: 100 });
 
   /** A line chart on the same time axis, with the time bar. Range fits the day unless lo/hi are given. */
   function linePanel(title, unit, series, fixed = {}) {
     const Hh = 110, t0 = 6, b0 = Hh - 16;
-    const vals = arr.flatMap((sm) => series.map((sr) => sr.v(sm))).filter(Number.isFinite);
+    const bandOf = (sr, sm, i) => { const e = state.ens?.stats.get(sm.t)?.[sr.band]; return e ? e[i] * (sr.scale ?? 1) : NaN; };
+    const vals = arr.flatMap((sm) => series.flatMap((sr) => [sr.v(sm), ...(sr.band ? [bandOf(sr, sm, 0), bandOf(sr, sm, 4)] : [])])).filter(Number.isFinite);
     let lo = fixed.lo ?? Math.floor(Math.min(...vals) - 0.5), hi = fixed.hi ?? Math.ceil(Math.max(...vals) + 0.5);
     if (hi - lo < 4) hi = lo + 4;
     const yy = (v) => b0 - ((Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo)) * (b0 - t0);
+    // certainty bands (10-90 % and 25-75 % of the weather scenarios), in shades of blue
+    const shades = series.filter((sr) => sr.band).map((sr) => {
+      const pts = arr.filter((sm) => Number.isFinite(bandOf(sr, sm, 0)));
+      if (pts.length < 2) return '';
+      const poly = (a, b, fill) => `<path d="M${pts.map((sm) => `${x(sm.slot).toFixed(1)},${yy(bandOf(sr, sm, b)).toFixed(1)}`).join(' L')} L${pts.slice().reverse().map((sm) => `${x(sm.slot).toFixed(1)},${yy(bandOf(sr, sm, a)).toFixed(1)}`).join(' L')} Z" fill="${fill}" fill-opacity="0.35"></path>`;
+      return poly(0, 4, '#BFDBFE') + poly(1, 3, '#93C5FD');
+    }).join('');
     const lines = series.map((sr) => `<polyline points="${arr.map((sm) => `${x(sm.slot).toFixed(1)},${yy(sr.v(sm)).toFixed(1)}`).join(' ')}" fill="none" stroke="${sr.color}" stroke-width="${sr.w ?? 2}"${sr.dash ? ` stroke-dasharray="${sr.dash}"` : ''}></polyline>`).join('');
     const axis = [lo, (lo + hi) / 2, hi].map((v) => `<text x="2" y="${(yy(v) + 3).toFixed(1)}" font-size="10" fill="#6B7280">${Math.round(v)}${unit}</text>`).join('');
     const tk = timeTicks(x, t0, b0, Hh - 3, 8.5);
@@ -665,7 +801,7 @@ function renderChart() {
     const keys = series.map((sr) => `<span><i class="sw" style="${sr.dash ? `border-top:2px dashed ${sr.color};height:0` : `background:${sr.color}`}"></i>${sr.label}</span>`).join('');
     return `<div class="chartpanel"><div class="charttitle">${title}</div>
       <svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="${title} for the selected day">
-        ${tk}<line x1="${x(0)}" y1="${b0}" x2="${x(144)}" y2="${b0}" stroke="#E2E6EA"></line>${lines}${bar}${axis}</svg>
+        ${tk}<line x1="${x(0)}" y1="${b0}" x2="${x(144)}" y2="${b0}" stroke="#E2E6EA"></line>${shades}${lines}${bar}${axis}</svg>
       <div class="keys">${keys}</div></div>`;
   }
 }
@@ -677,15 +813,16 @@ function renderForecast() {
   $('daylist').innerHTML = state.days.filter((d) => d.key >= todayKey && d.key <= shiftKey(todayKey, 6)).map((d) => {
     const s = d.summary;
     const i = state.days.indexOf(d);
-    const strip = (s?.states ?? []).map((st) => `<span style="background:${col[st]}"></span>`).join('');
-    const yes = dripsOn(s);
+    const V = verdict(d);
+    const strip = V.states.map((st) => `<span style="background:${col[st]}"></span>`).join('');
+    const yes = V.drip;
     const riskCol = yes ? C.drip : '#374151';
-    const amount = yes ? dripWin(d) : '';
+    const amount = yes ? V.win : '';
     const nObs = state.obs.filter((o) => localParts(o.t).key === d.key).length;
     return `<button class="dayrow${d.key === todayKey ? ' today' : ''}${d.key < todayKey ? ' past' : ''}${i === state.dayIdx ? ' sel' : ''}" data-day="${i}" aria-pressed="${i === state.dayIdx}">
       <div class="d"><b>${fmtDay.format(keyToDate(d.key))}</b><small>${fmtDate.format(keyToDate(d.key))}</small>${d.key < todayKey ? '<small class="tag">past</small>' : d.key === todayKey ? '<small class="tag now">today</small>' : ''}</div>
-      <div class="mid"><div class="strip" aria-hidden="true">${strip}</div><small>${filmWin(d) ? `<span class="film">Ramp damp ${filmWin(d)}</span> · ` : ''}${nightReason(s)}${nObs ? ` · ${nObs} observation${nObs > 1 ? 's' : ''}` : ''}${s && !s.complete ? ' · partial day' : ''}</small></div>
-      <div class="r"><b style="color:${riskCol}">${s ? (yes ? 'Drips' : 'No drips') : '–'}</b><small>${amount}</small></div></button>`;
+      <div class="mid"><div class="strip" aria-hidden="true">${strip}</div><small>${V.film && V.filmWin ? `<span class="film">Ramp damp ${V.filmWin}</span> · ` : ''}${nightReason(s)}${nObs ? ` · ${nObs} observation${nObs > 1 ? 's' : ''}` : ''}${s && !s.complete ? ' · partial day' : ''}</small></div>
+      <div class="r"><b style="color:${riskCol}">${s ? (yes ? 'Drips' : 'No drips') : '–'}</b><small>${amount}</small>${V.sure != null ? `<small class="chance">${sureTxt(V.sure)}</small>` : ''}</div></button>`;
   }).join('');
 }
 
@@ -1064,7 +1201,7 @@ function bind() {
 
 async function initViewer() {
   try {
-    const { Viewer } = await import('./viewer3d.js?v=20261129163214');
+    const { Viewer } = await import('./viewer3d.js?v=20261130043253');
     state.viewer = new Viewer($('three'), {
       onPick: () => {},
     });

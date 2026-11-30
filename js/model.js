@@ -4,8 +4,8 @@
 import {
   pSat, xFromPv, pvFromX, xSat, dewPoint, skyTemp, hWind, hCeilingCold,
   hNatural, hTube, betaX, lw, L_V, CP_AIR, RHO_AIR, sunPosition, splitSolar, sunlitShare,
-} from './physics.js?v=20261129163214';
-import { sheet } from './config.js?v=20261129163214';
+} from './physics.js?v=20261130043253';
+import { sheet } from './config.js?v=20261130043253';
 
 const DT_DEFAULT = 10;    // s, explicit step (cfg.numerics.dt overrides)
 const OUT_EVERY = 600;    // s, output resolution
@@ -48,9 +48,10 @@ function makeForcing(weather) {
  * Run the simulation.
  * @param {Array} weather hourly records {t, T, Td, wind, cloud, cloudLow, ghi, precip, p}
  * @param {object} cfg merged DEFAULTS
- * @returns {{samples: Array, summary: object}}
+ * @param {object} [opts] {initState: state to start from (skips the warm-up), snapshotAt: ms time to copy the state at}
+ * @returns {{samples: Array, summary: object, snapshot?: object}}
  */
-export function simulate(weather, cfg) {
+export function simulate(weather, cfg, opts = {}) {
   if (!weather || weather.length < 2) throw new Error('Need at least two weather records');
   const g = cfg.geometry, m = cfg.materials, c = cfg.calibration;
   const at = makeForcing(weather);
@@ -103,11 +104,14 @@ export function simulate(weather, cfg) {
       // lines[k] [kg]: run-off held on the lower edge of purlin row k (0 = just below the ridge)
   };
 
+  if (opts.initState) Object.assign(s, structuredClone(opts.initState));
+  let snapshot = null;
   const samples = [];
   const tStart = weather[0].t, tEnd = weather[weather.length - 1].t;
   let acc = { dripRoof: 0, dripTruss: 0, dripRamp: 0, condRoof: 0, condTruss: 0, n: 0, terms: null, eave: 0, dripRows: [] };
 
   for (let t = tStart, k = 0; t <= tEnd; t += DT * 1000, k++) {
+    if (opts.snapshotAt != null && !snapshot && t >= opts.snapshotAt) snapshot = { t, s: structuredClone(s) };
     const w = at(t);
     const To = w.T;
     const xo = xFromPv(pSat(w.Td), w.p);
@@ -436,7 +440,7 @@ export function simulate(weather, cfg) {
       acc = { dripRoof: 0, dripTruss: 0, dripRamp: 0, condRoof: 0, condTruss: 0, n: 0, terms: null, eave: 0, dripRows: [] };
     }
   }
-  return { samples, steelArea, summary: summarize(samples) };
+  return { samples, steelArea, summary: summarize(samples), snapshot };
 }
 
 /** 1-D conduction chain. Returns dT/dt per node. qSurf into node 0, far side to Tb through extra resistance rB. */

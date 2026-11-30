@@ -376,3 +376,7 @@ nav.bottom a { font-size: 11px; }
 .card.story:empty { display: none; }
 .story .verdict.film { color: #0F766E; margin-top: 0; }
 .dayrow .mid small .film { color: #0F766E; font-weight: 600; }
+.dayrow .r small.chance { color: #1D4ED8; font-weight: 600; }
+.story p.chance { margin: 4px 0 6px 0; font-size: 13px; color: #1E3A8A; }
+.story p.chance small { color: var(--muted2); }
+.dayrow .r small { display: block; }
