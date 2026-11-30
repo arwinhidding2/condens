@@ -380,3 +380,10 @@ nav.bottom a { font-size: 11px; }
 .story p.chance { margin: 4px 0 6px 0; font-size: 13px; color: #1E3A8A; }
 .story p.chance small { color: var(--muted2); }
 .dayrow .r small { display: block; }
+/* nudges: days the model is unsure about */
+.dayrow .tag.ask { background: #DBEAFE; color: #1D4ED8; font-weight: 600; }
+.story p.ask { margin: 2px 0 6px 0; padding: 6px 10px; border-radius: 10px; background: #EFF6FF; color: #1E3A8A; font-size: 13px; }
+.loghint { margin: 4px 16px 8px 16px; padding: 10px 12px; border-radius: 12px; background: #F3F4F6; font-size: 13px; color: var(--ink); }
+.loghint.ask { background: #EFF6FF; color: #1E3A8A; }
+.loghint[hidden] { display: none; }
+@media (min-width: 1000px) { .loghint { margin-left: 0; margin-right: 0; } }

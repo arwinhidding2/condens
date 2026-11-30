@@ -1,7 +1,7 @@
-import { DEFAULTS, SHEETS, LOG_URL, deepMerge } from './config.js?v=20261130043253';
-import { simulate } from './model.js?v=20261130043253';
-import { getWeather, cachedWeather, fetchEnsemble } from './weather.js?v=20261130043253';
-import { pSat } from './physics.js?v=20261130043253';
+import { DEFAULTS, SHEETS, LOG_URL, deepMerge } from './config.js?v=20261130043753';
+import { simulate } from './model.js?v=20261130043753';
+import { getWeather, cachedWeather, fetchEnsemble } from './weather.js?v=20261130043753';
+import { pSat } from './physics.js?v=20261130043753';
 
 const TZ = 'Europe/Amsterdam';
 const CFG_KEY = 'condens.cfg.v3';   // v3: only the user's own changes are stored
@@ -397,6 +397,7 @@ function renderAll() {
   renderDayChips();
   renderViewerTime();
   renderForecast();
+  renderLogHint();
 }
 
 function renderHeader() {
@@ -453,6 +454,23 @@ function verdict(d) {
   };
 }
 const sureTxt = (p) => `${Math.round(capP(p) * 100)} % sure`;
+const UNSURE = 0.7;   // below 70 % sure (30-70 % of the scenarios drip): an observation helps the model most
+const isUnsure = (V) => V.sure != null && V.sure < UNSURE;
+
+/** Hint on the Log screen: on an unsure day a check is extra useful; on a sure day, a surprise is. */
+function renderLogHint() {
+  const el = $('logHint');
+  if (!el) return;
+  const todayKey = localParts(Date.now()).key;
+  const d = state.days.find((x) => x.key === todayKey);
+  const V = d ? verdict(d) : null;
+  if (!V || V.sure == null) { el.hidden = true; return; }
+  el.hidden = false;
+  el.className = `loghint${isUnsure(V) ? ' ask' : ''}`;
+  el.innerHTML = isUnsure(V)
+    ? `<b>Today is a toss-up</b> (${V.drip ? 'drips' : 'no drips'}, only ${sureTxt(V.sure)}). Your check is extra useful, especially between 07:00 and 11:00. "Not dripping" counts just as much.`
+    : `Today: <b>${V.drip ? `drips${V.win ? ` ${V.win}` : ''}` : 'no drips'}</b>, ${sureTxt(V.sure)}. If you see something different, please log it: surprises teach the model the most.`;
+}
 function dripWin(day, on = (sm) => sm.dripTotal > 0.5) {
   const runs = [];
   let start = null, last = null;
@@ -513,7 +531,10 @@ function renderStory() {
       const under = Math.max(...fS.map((sm) => sm.Tdi - sm.ramp));
       why.push(`The ramp deck itself ${under >= 0.3 ? `gets up to ${under.toFixed(1)} °C colder than the dew point` : 'drops to the dew point'}: it warms up more slowly than the humid air, so a thin damp film forms on it, also where nothing drips. It is slippery until it dries.`);
     }
-    else why.push(`The ramp deck itself stays above the dew point${(dripping || wetS.length) ? ' (lowest margin ' + Math.max(0, Math.min(...S.map((sm) => sm.ramp - sm.Tdi))).toFixed(1) + ' °C)' : ''}, so no film forms on it${dripping ? '; it only gets wet where it drips' : ''}.`);
+    else {
+      const m = Math.max(0, Math.min(...S.map((sm) => sm.ramp - sm.Tdi)));
+      why.push(`The ramp deck itself stays ${m < 0.2 ? 'just ' : ''}above the dew point${m >= 0.2 && (dripping || wetS.length) ? ` (at least ${m.toFixed(1)} °C)` : ''}, so no film forms on it${dripping ? '; it only gets wet where it drips' : ''}.`);
+    }
   }
   if (cloud < 35) why.push('Clear sky: the thin roof loses heat to the sky and gets colder than the air.');
   else if (cloud > 80) why.push(`Overcast: the roof stays close to the air temperature${dripping || wetS.length ? ', but the air is humid enough that even that is cold enough' : ''}.`);
@@ -534,11 +555,13 @@ function renderStory() {
     if (last.slot < 140) why.push(`It stops around ${slotTime(last.slot + 1)}, when the roof warms up above the dew point and the water has run off.`);
   }
 
+  const ask = isUnsure(V) ? `<p class="ask">The model is unsure about this day. If you are at the ramp, please <a href="#log">log</a> whether it drips, especially between 07:00 and 11:00. Dry counts too.</p>` : '';
   el.innerHTML = `<div class="storyhead"><b>${fmtLongDay.format(keyToDate(d.key))}</b>
       <a href="#viewer" class="linkbtn" id="storyOpen">Hour by hour →</a></div>
     <p class="verdict${dripping ? ' drip' : ''}">${head}</p>
     ${film ? `<p class="verdict film">Damp film on the ramp ${film}.</p>` : ''}
     ${V.sure != null ? `<p class="chance"><b>${dripping ? 'Drips' : 'No drips'}: ${sureTxt(V.sure)}</b> · ${film ? 'damp ramp' : 'no damp ramp'}: ${sureTxt(V.filmSure)} <small>(${Math.round(V.pDrip * V.n)} of ${V.n} weather scenarios drip)</small></p>` : ''}
+    ${ask}
     <ul>${why.map((w) => `<li>${w}</li>`).join('')}</ul>`;
 }
 
@@ -820,7 +843,7 @@ function renderForecast() {
     const amount = yes ? V.win : '';
     const nObs = state.obs.filter((o) => localParts(o.t).key === d.key).length;
     return `<button class="dayrow${d.key === todayKey ? ' today' : ''}${d.key < todayKey ? ' past' : ''}${i === state.dayIdx ? ' sel' : ''}" data-day="${i}" aria-pressed="${i === state.dayIdx}">
-      <div class="d"><b>${fmtDay.format(keyToDate(d.key))}</b><small>${fmtDate.format(keyToDate(d.key))}</small>${d.key < todayKey ? '<small class="tag">past</small>' : d.key === todayKey ? '<small class="tag now">today</small>' : ''}</div>
+      <div class="d"><b>${fmtDay.format(keyToDate(d.key))}</b><small>${fmtDate.format(keyToDate(d.key))}</small>${d.key < todayKey ? '<small class="tag">past</small>' : d.key === todayKey ? '<small class="tag now">today</small>' : ''}${isUnsure(V) ? '<small class="tag ask" title="The model is unsure about this day: an observation helps it most">log it</small>' : ''}</div>
       <div class="mid"><div class="strip" aria-hidden="true">${strip}</div><small>${V.film && V.filmWin ? `<span class="film">Ramp damp ${V.filmWin}</span> · ` : ''}${nightReason(s)}${nObs ? ` · ${nObs} observation${nObs > 1 ? 's' : ''}` : ''}${s && !s.complete ? ' · partial day' : ''}</small></div>
       <div class="r"><b style="color:${riskCol}">${s ? (yes ? 'Drips' : 'No drips') : '–'}</b><small>${amount}</small>${V.sure != null ? `<small class="chance">${sureTxt(V.sure)}</small>` : ''}</div></button>`;
   }).join('');
@@ -989,7 +1012,7 @@ function route() {
   const v = (location.hash || '#forecast').slice(1);   // the forecast opens first
   for (const el of document.querySelectorAll('.view')) el.classList.toggle('active', el.id === `view-${v}`);
   for (const a of document.querySelectorAll('nav.bottom a')) a.classList.toggle('on', a.dataset.view === v);
-  if (v === 'log') { syncObs(); renderObs(); }
+  if (v === 'log') { syncObs(); renderObs(); renderLogHint(); }
   if (v === 'viewer') { state.viewer?.resize(); renderDayChips(); renderChart(); }
   window.scrollTo(0, 0);
 }
@@ -1201,7 +1224,7 @@ function bind() {
 
 async function initViewer() {
   try {
-    const { Viewer } = await import('./viewer3d.js?v=20261130043253');
+    const { Viewer } = await import('./viewer3d.js?v=20261130043753');
     state.viewer = new Viewer($('three'), {
       onPick: () => {},
     });
