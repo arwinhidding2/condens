@@ -1,7 +1,7 @@
-import { DEFAULTS, SHEETS, LOG_URL, deepMerge } from './config.js?v=20261201113753';
-import { simulate } from './model.js?v=20261201113753';
-import { getWeather, cachedWeather, fetchEnsemble } from './weather.js?v=20261201113753';
-import { pSat } from './physics.js?v=20261201113753';
+import { DEFAULTS, SHEETS, LOG_URL, deepMerge } from './config.js?v=20261201114528';
+import { simulate } from './model.js?v=20261201114528';
+import { getWeather, cachedWeather, fetchEnsemble } from './weather.js?v=20261201114528';
+import { pSat } from './physics.js?v=20261201114528';
 
 const TZ = 'Europe/Amsterdam';
 const CFG_KEY = 'condens.cfg.v3';   // v3: only the user's own changes are stored
@@ -254,10 +254,9 @@ function run() {
     .map(([key, samples]) => ({ key, samples, summary: summaries[key] }))
     .filter((d) => d.key >= todayKey && d.key <= shiftKey(todayKey, 14));   // today + 14 days ahead (the past only warms the model up)
   console.info(`simulated ${state.result.samples.length} samples in ${(performance.now() - t0).toFixed(0)} ms`);
-  if (!state._initialised) {
-    selectNow();   // open on today, at the current time
-    state._initialised = true;
-  }
+  // open on today at the current time, and keep following "now" until a day or time is picked by hand
+  if (!state._initialised || state.followNow) selectNow();
+  state._initialised = true;
   state.dayIdx = Math.min(state.dayIdx, state.days.length - 1);
   renderAll();
   setTimeout(() => runEnsemble(), 50);
@@ -300,6 +299,7 @@ function loadEns() {
   return { ranAt: o.ranAt, n: o.n, days: new Map(o.days),
     stats: new Map(o.stats.map(([t, v]) => [t, Object.fromEntries(Object.entries(v).map(([k, a]) => [k, Array.isArray(a) ? a.map(nan) : nan(a)]))])) };
 }
+state.followNow = true;     // show today and the current time until a day or time is picked by hand
 state.ens = loadEns();       // { stats: Map(t -> {...}), days: Map(key -> {pDrip, pFilm, n}), ranAt }
 let ensBusy = false, ensData = null;
 const quant = (arr, q) => { const a = arr.filter(Number.isFinite).sort((x, y) => x - y); if (!a.length) return NaN; const i = (a.length - 1) * q; const lo = Math.floor(i); return a[lo] + (a[Math.min(a.length - 1, lo + 1)] - a[lo]) * (i - lo); };
@@ -382,7 +382,8 @@ async function autoRefresh() {
   if (document.hidden) { hiddenAt ??= Date.now(); return; }
   if (hiddenAt != null && Date.now() - hiddenAt > BACK_TO_NOW_MS && state.days.length) {
     hiddenAt = null;
-    selectNow(); renderAll();
+    state.followNow = true;
+    if (state.weather) run();   // recalculate the days at once, so "today" is the real today before new weather arrives
     await refresh(true);
     return;
   }
@@ -391,7 +392,7 @@ async function autoRefresh() {
   const key = state.days[state.dayIdx]?.key;   // stay on the day being looked at
   await refresh(true);
   const i = state.days.findIndex((d) => d.key === key);
-  if (i >= 0 && i !== state.dayIdx) { state.dayIdx = i; renderDayChips(); renderViewerTime(); }
+  if (!state.followNow && i >= 0 && i !== state.dayIdx) { state.dayIdx = i; renderDayChips(); renderViewerTime(); }
 }
 
 async function refresh(quiet = false) {
@@ -1069,7 +1070,7 @@ function bind() {
   const stepDay = (delta) => {
     const i = Math.max(0, Math.min(state.days.length - 1, state.dayIdx + delta));
     if (i === state.dayIdx) return;
-    state.dayIdx = i;
+    state.followNow = false; state.dayIdx = i;
     renderDayChips();
     renderViewerTime();
   };
@@ -1080,7 +1081,7 @@ function bind() {
     const now = localParts(Date.now());
     const i = state.days.findIndex((d) => d.key === now.key);
     if (i < 0) return;
-    state.dayIdx = i;
+    state.followNow = true; state.dayIdx = i;
     state.slot = now.hour * 6 + Math.floor(now.minute / 10);
     renderDayChips();
     renderViewerTime();
@@ -1094,11 +1095,11 @@ function bind() {
   $('daychips').addEventListener('click', (e) => {
     const b = e.target.closest('[data-day]');
     if (!b) return;
-    state.dayIdx = +b.dataset.day;
+    state.followNow = false; state.dayIdx = +b.dataset.day;
     renderDayChips();
     renderViewerTime();
   });
-  $('slider').addEventListener('input', (e) => { state.slot = +e.target.value; renderViewerTime(); });
+  $('slider').addEventListener('input', (e) => { state.followNow = false; state.slot = +e.target.value; renderViewerTime(); });
   // cut (none / horizontal / across / along) and projection (3D / flat)
   // 3D view: always cut across the space; the slider moves the cut (0 % = front, 100 % = brick wall)
   const applyView = () => {
@@ -1112,7 +1113,7 @@ function bind() {
     const b = e.target.closest('[data-jump]');
     if (!b) return;
     const [day, slot] = b.dataset.jump.split(',').map(Number);
-    state.dayIdx = day; state.slot = slot;
+    state.followNow = false; state.dayIdx = day; state.slot = slot;
     renderDayChips();
     renderViewerTime();
   });
@@ -1121,7 +1122,7 @@ function bind() {
   let rafPending = false;
   const setSlot = (sl) => {
     if (sl == null || sl === state.slot) return;
-    state.slot = sl;
+    state.followNow = false; state.slot = sl;
     if (rafPending) return;
     rafPending = true;
     requestAnimationFrame(() => { rafPending = false; renderViewerTime(); });
@@ -1152,7 +1153,7 @@ function bind() {
   $('daylist').addEventListener('click', (e) => {
     const b = e.target.closest('[data-day]');
     if (!b) return;
-    state.dayIdx = +b.dataset.day;
+    state.followNow = false; state.dayIdx = +b.dataset.day;
     const w = state.days[state.dayIdx].summary?.dripWindow;
     state.slot = w ? w[0] * 6 + 6 : 7 * 6;
     renderDayChips();
@@ -1263,7 +1264,7 @@ function bind() {
 
 async function initViewer() {
   try {
-    const { Viewer } = await import('./viewer3d.js?v=20261201113753');
+    const { Viewer } = await import('./viewer3d.js?v=20261201114528');
     state.viewer = new Viewer($('three'), {
       onPick: () => {},
     });
