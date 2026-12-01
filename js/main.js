@@ -1,7 +1,7 @@
-import { DEFAULTS, SHEETS, LOG_URL, deepMerge } from './config.js?v=20261201113209';
-import { simulate } from './model.js?v=20261201113209';
-import { getWeather, cachedWeather, fetchEnsemble } from './weather.js?v=20261201113209';
-import { pSat } from './physics.js?v=20261201113209';
+import { DEFAULTS, SHEETS, LOG_URL, deepMerge } from './config.js?v=20261201113753';
+import { simulate } from './model.js?v=20261201113753';
+import { getWeather, cachedWeather, fetchEnsemble } from './weather.js?v=20261201113753';
+import { pSat } from './physics.js?v=20261201113753';
 
 const TZ = 'Europe/Amsterdam';
 const CFG_KEY = 'condens.cfg.v3';   // v3: only the user's own changes are stored
@@ -255,16 +255,19 @@ function run() {
     .filter((d) => d.key >= todayKey && d.key <= shiftKey(todayKey, 14));   // today + 14 days ahead (the past only warms the model up)
   console.info(`simulated ${state.result.samples.length} samples in ${(performance.now() - t0).toFixed(0)} ms`);
   if (!state._initialised) {
-    const now = localParts(Date.now());
-    const firstDrip = state.days.findIndex((d) => d.key >= todayKey && d.summary?.risk === 'High');
-    const todayIdx = Math.max(0, state.days.findIndex((d) => d.key === todayKey));
-    state.dayIdx = firstDrip >= 0 ? firstDrip : todayIdx;
-    state.slot = state.dayIdx === todayIdx ? now.hour * 6 + Math.floor(now.minute / 10) : 7 * 6;
+    selectNow();   // open on today, at the current time
     state._initialised = true;
   }
   state.dayIdx = Math.min(state.dayIdx, state.days.length - 1);
   renderAll();
   setTimeout(() => runEnsemble(), 50);
+}
+
+/** Select today and the current time (on opening the app, and on coming back to it after a while). */
+function selectNow() {
+  const now = localParts(Date.now());
+  state.dayIdx = Math.max(0, state.days.findIndex((d) => d.key === now.key));
+  state.slot = now.hour * 6 + Math.floor(now.minute / 10);
 }
 
 function shiftKey(key, days) {
@@ -373,7 +376,17 @@ const ensDay = (key) => state.ens?.days.get(key) ?? null;
 
 /** Fetch new weather and recompute every 10 minutes while the page is open (and on coming back to it). */
 const AUTO_REFRESH_MS = 10 * 60e3;
+const BACK_TO_NOW_MS = 30 * 60e3;   // away for longer than this: show today and the current time again
+let hiddenAt = null;
 async function autoRefresh() {
+  if (document.hidden) { hiddenAt ??= Date.now(); return; }
+  if (hiddenAt != null && Date.now() - hiddenAt > BACK_TO_NOW_MS && state.days.length) {
+    hiddenAt = null;
+    selectNow(); renderAll();
+    await refresh(true);
+    return;
+  }
+  hiddenAt = null;
   if (document.hidden || Date.now() - (state.weather?.fetched ?? 0) < AUTO_REFRESH_MS - 30e3) return;
   const key = state.days[state.dayIdx]?.key;   // stay on the day being looked at
   await refresh(true);
@@ -1250,7 +1263,7 @@ function bind() {
 
 async function initViewer() {
   try {
-    const { Viewer } = await import('./viewer3d.js?v=20261201113209');
+    const { Viewer } = await import('./viewer3d.js?v=20261201113753');
     state.viewer = new Viewer($('three'), {
       onPick: () => {},
     });
