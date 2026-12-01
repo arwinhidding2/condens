@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- full-bleed version for phone launchers (they crop it to their own shape) -->
+  <rect width="512" height="512" fill="#EFF6FF"/>
+  <g transform="translate(256 256) scale(0.86) translate(-256 -256)"><path d="M256 72 C326 168 392 250 392 322 A136 136 0 0 1 120 322 C120 250 186 168 256 72 Z" fill="#2563EB"/>
+  <path d="M168 300 H190 Q190 372 246 372 H266 Q322 372 322 300 H344 V404 Q300 440 256 440 Q212 440 168 404 Z" fill="#EFF6FF"/></g>
+</svg>
