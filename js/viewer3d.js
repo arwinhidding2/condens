@@ -161,7 +161,7 @@ export class Viewer {
     this.canvas = canvas;
     this.onPick = onPick;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-    this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    this.renderer.setPixelRatio(Math.min(1.5, window.devicePixelRatio || 1));   // sharper costs a lot on phones
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(45, 1, 0.1, 200);
     this.camera.position.set(9, 7, 11);
@@ -187,6 +187,15 @@ export class Viewer {
     canvas.addEventListener('pointerdown', (e) => { this._down = [e.clientX, e.clientY]; });
     canvas.addEventListener('pointerup', (e) => this.pick(e));
     this.clock = new THREE.Clock();
+    // draw only when needed: any change made through this viewer's methods marks the picture as out of date;
+    // falling drops (and a free camera) keep it redrawing; a hidden 3D view is not drawn at all
+    this.dirty = true;
+    for (const name of Object.getOwnPropertyNames(Viewer.prototype)) {
+      if (name === 'constructor' || name === 'tick' || typeof this[name] !== 'function') continue;
+      const fn = this[name];
+      this[name] = (...args) => { this.dirty = true; return fn.apply(this, args); };
+    }
+    this.controls.addEventListener('change', () => { this.dirty = true; });
     this.renderer.setAnimationLoop(() => this.tick());
   }
 
@@ -723,6 +732,10 @@ export class Viewer {
 
   tick() {
     const dt = Math.min(0.05, this.clock.getDelta());
+    if (!this.canvas.offsetParent) return;   // 3D tab not shown
+    const moving = this.drops?.visible || this.drip?.drops.visible || this.controls.enabled;
+    if (!moving && !this.dirty) return;
+    this.dirty = false;
     this.controls.update();
     if (this.drops?.visible) {
       const pos = this.drops.geometry.attributes.position;

@@ -1,7 +1,7 @@
-import { DEFAULTS, SHEETS, LOG_URL, deepMerge } from './config.js?v=20261201114528';
-import { simulate } from './model.js?v=20261201114528';
-import { getWeather, cachedWeather, fetchEnsemble } from './weather.js?v=20261201114528';
-import { pSat } from './physics.js?v=20261201114528';
+import { DEFAULTS, SHEETS, LOG_URL, deepMerge } from './config.js?v=20261201115158';
+import { simulate } from './model.js?v=20261201115158';
+import { getWeather, cachedWeather, fetchEnsemble } from './weather.js?v=20261201115158';
+import { pSat } from './physics.js?v=20261201115158';
 
 const TZ = 'Europe/Amsterdam';
 const CFG_KEY = 'condens.cfg.v3';   // v3: only the user's own changes are stored
@@ -1264,7 +1264,7 @@ function bind() {
 
 async function initViewer() {
   try {
-    const { Viewer } = await import('./viewer3d.js?v=20261201114528');
+    const { Viewer } = await import('./viewer3d.js?v=20261201115158');
     state.viewer = new Viewer($('three'), {
       onPick: () => {},
     });
